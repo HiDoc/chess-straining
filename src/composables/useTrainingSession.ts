@@ -1,6 +1,8 @@
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { UseChessGame } from './useChessGame'
 import type { useRepertoireStore } from '../stores/repertoire'
+
+export type TrainingMode = 'replay' | 'train' | 'edit'
 
 export interface TrainingMoveResult {
   success: boolean
@@ -10,132 +12,132 @@ export interface TrainingMoveResult {
   continueTraining?: boolean
 }
 
-/**
- * Training Session Composable
- *
- * Manages training session state and orchestrates the training flow.
- *
- * Responsibilities:
- * - Track training vs edit mode
- * - Handle player move validation
- * - Coordinate training flow logic
- * - Detect line completion
- * - Manage session lifecycle
- */
+type StoreWithMode = ReturnType<typeof useRepertoireStore> & { mode?: TrainingMode }
+
+/** State and rules for a single board session. */
 export function useTrainingSession(
   chessGame: UseChessGame,
-  repertoireStore: ReturnType<typeof useRepertoireStore>
+  repertoireStore: ReturnType<typeof useRepertoireStore>,
 ) {
-  const isEditMode = ref(false)
+  const store = repertoireStore as StoreWithMode
+  // Keep old direct callers in training mode when they use a store without mode.
+  const localMode = ref<TrainingMode>('train')
+  const trainingLine = ref<string[] | null>(null)
+
+  const mode = computed<TrainingMode>({
+    get: () => store.mode ?? localMode.value,
+    set: (value) => {
+      if (store.mode !== undefined) store.mode = value
+      else localMode.value = value
+    },
+  })
+  const isEditMode = computed(() => mode.value === 'edit')
+  const isReplayMode = computed(() => mode.value === 'replay')
+  const isTrainingMode = computed(() => mode.value === 'train')
   const currentColor = computed(() => repertoireStore.currentColor)
 
-  /**
-   * Handle a player's move in the current session
-   * Routes to appropriate handler based on mode (training vs edit)
-   *
-   * @param move - Move notation (e.g., 'e4', 'Nf3')
-   * @param fen - Current FEN position
-   * @returns Result object with success status and actions to take
-   */
-  function handlePlayerMove(move: string, fen: string): TrainingMoveResult {
-    if (isEditMode.value) {
-      return handleEditModeMove(move)
-    }
-    return handleTrainingModeMove(move, fen)
+  function setMode(nextMode: TrainingMode): void {
+    mode.value = nextMode
   }
 
-  /**
-   * Handle move in edit mode
-   * Adds move to repertoire without validation
-   */
-  function handleEditModeMove(move: string): TrainingMoveResult {
-    repertoireStore.addMoveToRepertoire(repertoireStore.currentLine, move)
-    repertoireStore.makeMove(move)
+  function setTrainingLine(line: string[] | null): void {
+    trainingLine.value = line ? [...line] : null
+  }
 
+  function expectedMove(): string | null {
+    const line = trainingLine.value
+    if (!line || repertoireStore.currentLine.length >= line.length) return null
+    return line[repertoireStore.currentLine.length] ?? null
+  }
+
+  function handlePlayerMove(move: string, _fen: string): TrainingMoveResult {
+    if (isReplayMode.value) {
+      return {
+        success: false,
+        message: 'Replay mode is read-only. Start training to play this line.',
+        undoRequired: true,
+      }
+    }
+    if (isEditMode.value) return handleEditModeMove(move)
+    return handleTrainingModeMove(move)
+  }
+
+  function handleEditModeMove(move: string): TrainingMoveResult {
+    repertoireStore.addMoveToRepertoire([...repertoireStore.currentLine], move)
+    repertoireStore.makeMove(move)
     return {
       success: true,
       message: `Added move ${move} to repertoire`,
-      checkTransposition: true
+      checkTransposition: true,
     }
   }
 
-  /**
-   * Handle move in training mode
-   * Validates move is in repertoire before accepting
-   */
-  function handleTrainingModeMove(move: string, fen: string): TrainingMoveResult {
-    if (!repertoireStore.isValidMove(move)) {
+  function handleTrainingModeMove(move: string): TrainingMoveResult {
+    const expected = expectedMove()
+    const valid = expected !== null ? move === expected : repertoireStore.isValidMove(move)
+    if (!valid) {
       return {
         success: false,
         message: 'Not in your repertoire! Try again.',
-        undoRequired: true
+        undoRequired: true,
       }
     }
-
     repertoireStore.makeMove(move)
-
     return {
       success: true,
       message: 'Correct move!',
       checkTransposition: true,
-      continueTraining: true
+      continueTraining: true,
     }
   }
 
-  /**
-   * Check if current line is complete (no more moves available)
-   * @returns True if no more moves available for the current player
-   */
   function shouldShowLineComplete(): boolean {
-    const nextMoves = Object.keys(repertoireStore.currentRepertoire).filter((k) => k !== 'name')
+    const line = trainingLine.value
+    if (line) return line.length > 0 && repertoireStore.currentLine.length >= line.length
+    const nextMoves = Object.keys(repertoireStore.currentRepertoire).filter((key) => key !== 'name')
     return nextMoves.length === 0 && repertoireStore.currentLine.length > 0
   }
 
-  /**
-   * Get available moves for current position
-   * @returns Array of move notations
-   */
   function getAvailableMoves(): string[] {
-    return Object.keys(repertoireStore.currentRepertoire).filter((k) => k !== 'name')
+    const next = expectedMove()
+    if (next) return [next]
+    return Object.keys(repertoireStore.currentRepertoire).filter((key) => key !== 'name')
   }
 
-  /**
-   * Toggle between training and edit modes
-   * @returns New edit mode state
-   */
   function toggleEditMode(): boolean {
-    isEditMode.value = !isEditMode.value
+    setMode(isEditMode.value ? 'train' : 'edit')
     return isEditMode.value
   }
 
-  /**
-   * Start a new training session
-   * Resets game and store state
-   *
-   * @param color - Color to train as ('white' or 'black')
-   */
   function startSession(color: 'white' | 'black'): void {
     chessGame.reset()
+    trainingLine.value = null
     repertoireStore.startNewSession(color)
   }
 
-  /**
-   * Rollback to previous player turn
-   * Handles both situations: opponent's turn and player's turn
-   */
+  /** Undo one completed player attempt and leave the game on a player turn. */
   function rollback(): void {
-    if (repertoireStore.currentLine.length < 1) return
+    const lineLength = repertoireStore.currentLine.length
+    if (lineLength < 1) return
 
-    const isOpponentTurn = chessGame.currentTurn.value !== currentColor.value
+    // Edit mode is a free-form board: undo exactly the last ply.
+    if (isEditMode.value) {
+      chessGame.undo()
+      repertoireStore.rollbackMove()
+      return
+    }
 
-    chessGame.undo() // Undo player move
-    repertoireStore.rollbackMove()
+    const onPlayerTurn = chessGame.currentTurn.value === currentColor.value
+    // A black session starts with the opponent's white move. There is no
+    // learner attempt to undo until black has played a move.
+    if (isTrainingMode.value && onPlayerTurn && lineLength === 1) return
+    const count = Math.min(onPlayerTurn ? 2 : 1, lineLength)
+    for (let index = 0; index < count; index += 1) {
+      chessGame.undo()
+      repertoireStore.rollbackMove()
+    }
   }
 
-  /**
-   * Request a new white opening move (for training as black)
-   * Resets to initial position
-   */
   function requestNewWhiteMove(): void {
     chessGame.reset()
     repertoireStore.currentLine = []
@@ -143,24 +145,22 @@ export function useTrainingSession(
   }
 
   return {
-    // State
+    mode,
     isEditMode,
+    isReplayMode,
+    isTrainingMode,
     currentColor,
-
-    // Move handling
+    trainingLine,
+    expectedMove,
+    setMode,
+    setTrainingLine,
     handlePlayerMove,
-
-    // Status checks
     shouldShowLineComplete,
     getAvailableMoves,
-
-    // Mode control
     toggleEditMode,
-
-    // Session control
     startSession,
     rollback,
-    requestNewWhiteMove
+    requestNewWhiteMove,
   }
 }
 

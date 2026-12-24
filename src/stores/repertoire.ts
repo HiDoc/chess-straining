@@ -1,7 +1,11 @@
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { Chess } from 'chess.js'
 
+export type RepertoireColor = 'white' | 'black'
+export type SessionMode = 'replay' | 'train' | 'edit'
+
+/** A node is keyed by SAN moves and may carry a display-only line name. */
 export interface RepertoireMove {
   [move: string]: RepertoireMove | string | undefined
   name?: string
@@ -12,13 +16,138 @@ export interface RepertoireData {
   black: RepertoireMove
 }
 
+export const REPERTOIRE_STORAGE_KEY = 'chess-repertoire'
+const LEGACY_STORAGE_KEYS = ['chess-training-repertoire'] as const
+
+type FenEntry = { path: string[]; color: RepertoireColor }
+type FenIndex = Record<RepertoireColor, Record<string, FenEntry>>
+
+const EMPTY_REPERTOIRE: RepertoireData = { white: {}, black: {} }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isRepertoireMove(value: unknown): value is RepertoireMove {
+  return isRecord(value)
+}
+
+/** Return playable keys from a node. Metadata such as `name` is never a move. */
+export function getMoveKeys(node: RepertoireMove | unknown): string[] {
+  if (!isRecord(node)) return []
+  return Object.keys(node).filter((key) => key !== 'name')
+}
+
+function cloneNode(node: RepertoireMove): RepertoireMove {
+  const copy: RepertoireMove = {}
+  for (const key of Object.keys(node)) {
+    const value = node[key]
+    if (key === 'name') {
+      copy.name = value as string | undefined
+    } else if (isRepertoireMove(value)) {
+      copy[key] = cloneNode(value)
+    }
+  }
+  return copy
+}
+
+function cloneRepertoire(data: RepertoireData): RepertoireData {
+  return { white: cloneNode(data.white), black: cloneNode(data.black) }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Validate both the shape and chess meaning of a repertoire. */
+function validateNode(node: unknown, game: Chess, location: string): string | null {
+  if (!isRepertoireMove(node)) return `${location} must be an object`
+
+  for (const key of Object.keys(node)) {
+    const value = node[key]
+    if (key === 'name') {
+      if (typeof value !== 'string') return `${location}.name must be a string`
+      continue
+    }
+
+    if (!isRepertoireMove(value)) return `${location}.${key} must contain an object`
+
+    let move
+    try {
+      move = game.move(key)
+    } catch {
+      return `${location}.${key} is not legal SAN`
+    }
+    // Keep imported moves canonical. chess.js accepts a few permissive forms.
+    if (!move || move.san !== key) {
+      if (move) game.undo()
+      return `${location}.${key} is not legal SAN`
+    }
+
+    const childError = validateNode(value, game, `${location}.${key}`)
+    game.undo()
+    if (childError) return childError
+  }
+  return null
+}
+
+function validateRepertoire(value: unknown): { data?: RepertoireData; error?: string } {
+  if (!isRecord(value)) return { error: 'Repertoire must be an object' }
+  if (!Object.prototype.hasOwnProperty.call(value, 'white') || !Object.prototype.hasOwnProperty.call(value, 'black')) {
+    return { error: 'Repertoire must contain "white" and "black" objects' }
+  }
+  if (Object.keys(value).some((key) => key !== 'white' && key !== 'black')) {
+    return { error: 'Repertoire contains unknown top-level properties' }
+  }
+  if (!isRepertoireMove(value.white) || !isRepertoireMove(value.black)) {
+    return { error: 'Repertoire colors must be objects' }
+  }
+
+  const whiteError = validateNode(value.white, new Chess(), 'white')
+  if (whiteError) return { error: whiteError }
+  const blackError = validateNode(value.black, new Chess(), 'black')
+  if (blackError) return { error: blackError }
+  return { data: cloneRepertoire(value as unknown as RepertoireData) }
+}
+
+function hasContent(data: RepertoireData): boolean {
+  return getMoveKeys(data.white).length > 0 || getMoveKeys(data.black).length > 0 ||
+    typeof data.white.name === 'string' || typeof data.black.name === 'string'
+}
+
+function bundledRepertoireUrl(): string {
+  const base = import.meta.env.BASE_URL || './'
+  if (typeof document !== 'undefined' && document.baseURI) {
+    return new URL('repertoire.json', document.baseURI).toString()
+  }
+  if (typeof globalThis.location !== 'undefined' && globalThis.location.href) {
+    return new URL('repertoire.json', new URL(base, globalThis.location.href)).toString()
+  }
+  return `${base.endsWith('/') ? base : `${base}/`}repertoire.json`
+}
+
 export const useRepertoireStore = defineStore('repertoire', () => {
-  const repertoire = ref<RepertoireData>({ white: {}, black: {} })
-  const currentColor = ref<'white' | 'black'>('white')
+  const repertoire = ref<RepertoireData>(cloneRepertoire(EMPTY_REPERTOIRE))
+  const currentColor = ref<RepertoireColor>('white')
   const currentLine = ref<string[]>([])
   const gameHistory = ref<string[]>([])
+  const currentRepertoire = computed<RepertoireMove>(() => {
+    let current: RepertoireMove = repertoire.value[currentColor.value]
+    for (const move of currentLine.value) {
+      const next = current[move]
+      if (!isRepertoireMove(next)) return {}
+      current = next
+    }
+    return current
+  })
   const lineNames = ref<{ [key: string]: string }>({})
-  const fenMap = ref<Record<string, { path: string[], color: 'white' | 'black' }>>({})
+  const mode = ref<SessionMode>('replay')
+  const loading = ref(false)
+  const isLoading = computed(() => loading.value)
+  const isLoaded = ref(false)
+  const loadError = ref<string | null>(null)
+  const saveError = ref<string | null>(null)
+  const fenMap = ref<FenIndex>({ white: {}, black: {} })
   const sessionId = ref(0)
 
   function incrementSession() {
@@ -30,98 +159,141 @@ export const useRepertoireStore = defineStore('repertoire', () => {
   }
 
   function updateFenMap() {
-    const map: Record<string, { path: string[], color: 'white' | 'black' }> = {}
+    const map: FenIndex = { white: {}, black: {} }
 
-    function traverse(moves: RepertoireMove, path: string[], game: Chess, color: 'white' | 'black') {
+    function traverse(node: RepertoireMove, path: string[], game: Chess, color: RepertoireColor) {
       const fen = normalizeFen(game.fen())
+      if (path.length > 0 && !map[color][fen]) map[color][fen] = { path: [...path], color }
 
-      // Only store if not root and not already stored (or maybe overwrite if shorter?)
-      // We skip root position
-      if (path.length > 0 && !map[fen]) {
-        map[fen] = { path: [...path], color }
-      }
-
-      for (const move in moves) {
-        if (move === 'name') continue
-
+      for (const move of getMoveKeys(node)) {
+        const child = node[move]
+        if (!isRepertoireMove(child)) continue
         try {
-          const moveResult = game.move(move)
-          if (moveResult) {
-            traverse(moves[move] as RepertoireMove, [...path, move], game, color)
-            game.undo()
-          }
-        } catch (e) {
-          // Ignore invalid moves in traversal
+          const played = game.move(move)
+          if (!played) continue
+          traverse(child, [...path, move], game, color)
+          game.undo()
+        } catch {
+          // Invalid runtime mutations are ignored by the index; imports are validated.
         }
       }
     }
 
     traverse(repertoire.value.white, [], new Chess(), 'white')
     traverse(repertoire.value.black, [], new Chess(), 'black')
-
     fenMap.value = map
   }
 
-  // Load repertoire from JSON file
-  async function loadRepertoire() {
-    try {
-      const response = await fetch('/repertoire.json')
-      const data = await response.json()
-      repertoire.value = data
-      updateFenMap()
-    } catch (error) {
-      console.error('Failed to load repertoire:', error)
-    }
+  function applyValidatedData(data: RepertoireData) {
+    repertoire.value = cloneRepertoire(data)
+    updateFenMap()
+    isLoaded.value = true
   }
 
-  // Save repertoire to JSON (in a real app, this would need a backend)
-  async function saveRepertoire() {
-    try {
-      // For demo purposes, we'll just log the JSON
-      // In production, this would send to a backend API
-      console.log('Saving repertoire:', JSON.stringify(repertoire.value, null, 2))
-    } catch (error) {
-      console.error('Failed to save repertoire:', error)
+  function importRepertoire(data: unknown): boolean {
+    const result = validateRepertoire(data)
+    if (!result.data) {
+      loadError.value = result.error ?? 'Invalid repertoire'
+      return false
     }
+    applyValidatedData(result.data)
+    loadError.value = null
+    return true
   }
 
-  // Get possible responses for current position
-  const currentRepertoire = computed(() => {
-    let current = repertoire.value[currentColor.value]
-    for (const move of currentLine.value) {
-      if (current[move]) {
-        current = current[move] as RepertoireMove
-      } else {
-        return {}
+  async function loadRepertoire(): Promise<boolean> {
+    loading.value = true
+    loadError.value = null
+    const preserveExisting = isLoaded.value || hasContent(repertoire.value)
+    let sourceError: string | null = null
+    try {
+      try {
+        const storage = globalThis.localStorage
+        let stored = storage?.getItem(REPERTOIRE_STORAGE_KEY)
+        if ((stored === null || stored === undefined) && storage) {
+          for (const legacyKey of LEGACY_STORAGE_KEYS) {
+            stored = storage.getItem(legacyKey)
+            if (stored !== null && stored !== undefined) break
+          }
+        }
+        if (stored !== null && stored !== undefined) {
+          let parsed: unknown
+          try {
+            parsed = JSON.parse(stored)
+          } catch (error) {
+            sourceError = `Stored repertoire is invalid JSON: ${errorMessage(error)}`
+          }
+          if (parsed !== undefined) {
+            const result = validateRepertoire(parsed)
+            if (result.data) {
+              applyValidatedData(result.data)
+              return true
+            }
+            sourceError = result.error ?? 'Stored repertoire is invalid'
+          }
+        }
+      } catch (error) {
+        sourceError = `Could not read stored repertoire: ${errorMessage(error)}`
       }
+
+      try {
+        if (typeof fetch !== 'function') throw new Error('fetch is unavailable')
+        const response = await fetch(bundledRepertoireUrl())
+        if (response.ok === false) throw new Error(`HTTP ${response.status}`)
+        const parsed: unknown = await response.json()
+        const result = validateRepertoire(parsed)
+        if (!result.data) throw new Error(result.error ?? 'Bundled repertoire is invalid')
+        if (!preserveExisting) applyValidatedData(result.data)
+        else isLoaded.value = true
+        loadError.value = sourceError
+        return true
+      } catch (error) {
+        const bundledError = `Could not load bundled repertoire: ${errorMessage(error)}`
+        loadError.value = sourceError ? `${sourceError}; ${bundledError}` : bundledError
+        return false
+      }
+    } finally {
+      loading.value = false
     }
-    return current
-  })
-
-  // Get random opponent move from current position
-  function getRandomOpponentMove(): string | null {
-    const possibleMoves = Object.keys(currentRepertoire.value)
-    if (possibleMoves.length === 0) return null
-    const randomIndex = Math.floor(Math.random() * possibleMoves.length)
-    return possibleMoves[randomIndex]
   }
 
-  // Check if a move is valid according to repertoire
-  function isValidMove(move: string): boolean {
-    return move in currentRepertoire.value
-  }
-
-  // Make a move in the training session
-  function makeMove(move: string) {
-    if (isValidMove(move)) {
-      currentLine.value.push(move)
-      gameHistory.value.push(move)
+  function saveRepertoire(): boolean {
+    updateFenMap()
+    const result = validateRepertoire(repertoire.value)
+    if (!result.data) {
+      saveError.value = result.error ?? 'Invalid repertoire'
+      return false
+    }
+    try {
+      const storage = globalThis.localStorage
+      if (!storage) throw new Error('localStorage is unavailable')
+      storage.setItem(REPERTOIRE_STORAGE_KEY, JSON.stringify(result.data))
+      saveError.value = null
+      isLoaded.value = true
       return true
+    } catch (error) {
+      saveError.value = `Could not save repertoire: ${errorMessage(error)}`
+      return false
     }
-    return false
   }
 
-  // Rollback to previous position
+  function getRandomOpponentMove(): string | null {
+    const possibleMoves = getMoveKeys(currentRepertoire.value)
+    if (possibleMoves.length === 0) return null
+    return possibleMoves[Math.floor(Math.random() * possibleMoves.length)]
+  }
+
+  function isValidMove(move: string): boolean {
+    return getMoveKeys(currentRepertoire.value).includes(move)
+  }
+
+  function makeMove(move: string) {
+    if (!isValidMove(move)) return false
+    currentLine.value.push(move)
+    gameHistory.value.push(move)
+    return true
+  }
+
   function rollbackMove() {
     if (currentLine.value.length > 0) {
       currentLine.value.pop()
@@ -129,93 +301,66 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     }
   }
 
-  // Start new training session
-  function startNewSession(color: 'white' | 'black') {
+  function startNewSession(color: RepertoireColor) {
     currentColor.value = color
     currentLine.value = []
     gameHistory.value = []
     incrementSession()
   }
 
-  // Navigate to specific position in repertoire
-  function navigateToPosition(path: string[], color: 'white' | 'black') {
+  function navigateToPosition(path: string[], color: RepertoireColor) {
     currentColor.value = color
     currentLine.value = [...path]
     gameHistory.value = [...path]
+    mode.value = 'replay'
     incrementSession()
   }
 
-  // Add new move to repertoire
   function addMoveToRepertoire(moves: string[], newMove: string) {
+    if (!newMove || newMove === 'name') return false
     let current = repertoire.value[currentColor.value]
     for (const move of moves) {
-      if (!current[move]) {
-        current[move] = {}
-      }
+      const next = current[move]
+      if (!isRepertoireMove(next)) current[move] = {}
       current = current[move] as RepertoireMove
     }
-    if (!current[newMove]) {
-      current[newMove] = {}
-    }
-    saveRepertoire()
+    if (!isRepertoireMove(current[newMove])) current[newMove] = {}
     updateFenMap()
+    saveRepertoire()
+    return true
   }
 
-  // Name a line
-  function nameLine(path: string[], name: string, color: 'white' | 'black') {
+  function nameLine(path: string[], name: string, color: RepertoireColor) {
     let current = repertoire.value[color]
     for (const move of path) {
-      if (current[move]) {
-        current = current[move] as RepertoireMove
-      }
+      const next = current[move]
+      if (!isRepertoireMove(next)) return false
+      current = next
     }
     current.name = name
+    updateFenMap()
     saveRepertoire()
+    return true
   }
 
-  // Get line name
-  function getLineName(path: string[], color: 'white' | 'black'): string | undefined {
+  function getLineName(path: string[], color: RepertoireColor): string | undefined {
     let current = repertoire.value[color]
     for (const move of path) {
-      if (current[move]) {
-        current = current[move] as RepertoireMove
-      } else {
-        return undefined
-      }
+      const next = current[move]
+      if (!isRepertoireMove(next)) return undefined
+      current = next
     }
     return current.name
   }
 
-  function findTransposition(fen: string): { path: string[], color: 'white' | 'black' } | null {
-    const normalized = normalizeFen(fen)
-    const found = fenMap.value[normalized]
-
-    if (found) {
-      // Only allow transposition within the same color repertoire
-      if (found.color !== currentColor.value) {
-        return null
-      }
-
-      // Don't return if it's the exact same path we are currently on
-      // We need to check if the found path is different from currentLine
-      // But currentLine might be a prefix or different.
-      // If the found path is the same as currentLine, it's not a transposition, it's where we are.
-
-      // Simple check: if paths are identical in length and content
-      if (found.color === currentColor.value &&
-        found.path.length === currentLine.value.length &&
-        found.path.every((m, i) => m === currentLine.value[i])) {
-        return null
-      }
-
-      // Also, if we are just extending the current line, we don't want to jump to ourselves.
-      // But findTransposition is called after a move.
-      // If I play a move and reach a position that is ALREADY in the map (from another branch),
-      // then it is a transposition.
-
-      return found
-    }
-    return null
+  function findTransposition(fen: string): FenEntry | null {
+    // Directly editing the exposed reactive data is supported by existing UI code.
+    updateFenMap()
+    const found = fenMap.value[currentColor.value][normalizeFen(fen)]
+    if (!found) return null
+    if (found.path.length === currentLine.value.length &&
+      found.path.every((move, index) => move === currentLine.value[index])) return null
+    return found
   }
 
   return {
@@ -225,9 +370,16 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     gameHistory,
     currentRepertoire,
     lineNames,
+    mode,
+    loading,
+    isLoading,
+    isLoaded,
+    loadError,
+    saveError,
     sessionId,
     loadRepertoire,
     saveRepertoire,
+    importRepertoire,
     getRandomOpponentMove,
     isValidMove,
     makeMove,
@@ -238,6 +390,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     nameLine,
     getLineName,
     findTransposition,
-    incrementSession
+    incrementSession,
+    updateFenMap,
   }
 })

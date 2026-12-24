@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { computed, type ComputedRef } from 'vue'
+import { computed, ref, type ComputedRef } from 'vue'
 import { useBoardConfig } from '../useBoardConfig'
 import { useChessGame } from '../useChessGame'
 
@@ -34,14 +34,14 @@ describe('useBoardConfig', () => {
     it('should have highlight settings configured', () => {
       expect(boardConfig.config.highlight).toEqual({
         lastMove: true,
-        check: true
+        check: true,
       })
     })
 
     it('should have animation settings configured', () => {
       expect(boardConfig.config.animation).toEqual({
         enabled: true,
-        duration: 200
+        duration: 200,
       })
     })
 
@@ -49,7 +49,7 @@ describe('useBoardConfig', () => {
       expect(boardConfig.config.movable).toMatchObject({
         free: false,
         color: 'white',
-        showDests: true
+        showDests: true,
       })
     })
 
@@ -130,7 +130,7 @@ describe('useBoardConfig', () => {
 
     it('should call boardApi.setPosition when boardApi is available', () => {
       const mockBoardApi = {
-        setPosition: vi.fn()
+        setPosition: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -138,6 +138,18 @@ describe('useBoardConfig', () => {
       boardConfig.updatePosition()
 
       expect(mockBoardApi.setPosition).toHaveBeenCalledWith(chessGame.currentFen.value)
+    })
+
+    it('uses public setConfig to redraw and rebind board interaction state', () => {
+      const mockBoardApi = {
+        setPosition: vi.fn(),
+        setConfig: vi.fn(),
+      }
+      boardConfig.boardApi.value = mockBoardApi as any
+
+      boardConfig.redraw()
+
+      expect(mockBoardApi.setConfig).toHaveBeenCalledWith(boardConfig.config)
     })
 
     it('should not throw when boardApi is null', () => {
@@ -151,7 +163,7 @@ describe('useBoardConfig', () => {
       chessGame.makeMoveByNotation('e5')
 
       const mockBoardApi = {
-        setPosition: vi.fn()
+        setPosition: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -159,7 +171,7 @@ describe('useBoardConfig', () => {
       boardConfig.updatePosition()
 
       expect(mockBoardApi.setPosition).toHaveBeenCalledWith(
-        expect.stringContaining('rnbqkbnr/pppp1ppp/8/4p3/4P3')
+        expect.stringContaining('rnbqkbnr/pppp1ppp/8/4p3/4P3'),
       )
     })
   })
@@ -167,7 +179,7 @@ describe('useBoardConfig', () => {
   describe('toggleOrientation', () => {
     it('should call boardApi.toggleOrientation when available', () => {
       const mockBoardApi = {
-        toggleOrientation: vi.fn()
+        toggleOrientation: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -197,7 +209,7 @@ describe('useBoardConfig', () => {
     it('should allow setting boardApi', () => {
       const mockBoardApi = {
         setPosition: vi.fn(),
-        toggleOrientation: vi.fn()
+        toggleOrientation: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -208,7 +220,7 @@ describe('useBoardConfig', () => {
     it('should work with boardApi after assignment', () => {
       const mockBoardApi = {
         setPosition: vi.fn(),
-        toggleOrientation: vi.fn()
+        toggleOrientation: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -258,7 +270,7 @@ describe('useBoardConfig', () => {
 
   describe('Integration with currentColor computed', () => {
     it('should update orientation when currentColor changes', () => {
-      let colorValue: { value: 'white' | 'black' } = { value: 'white' }
+      const colorValue = ref<'white' | 'black'>('white')
       currentColor = computed(() => colorValue.value)
       boardConfig = useBoardConfig(chessGame, currentColor)
 
@@ -288,7 +300,7 @@ describe('useBoardConfig', () => {
     it('should handle complete position update', () => {
       const mockBoardApi = {
         setPosition: vi.fn(),
-        toggleOrientation: vi.fn()
+        toggleOrientation: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -314,7 +326,7 @@ describe('useBoardConfig', () => {
     it('should handle orientation change flow', () => {
       const mockBoardApi = {
         setPosition: vi.fn(),
-        toggleOrientation: vi.fn()
+        toggleOrientation: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -345,7 +357,7 @@ describe('useBoardConfig', () => {
 
     it('should handle updatePosition with no moves', () => {
       const mockBoardApi = {
-        setPosition: vi.fn()
+        setPosition: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any
@@ -353,14 +365,14 @@ describe('useBoardConfig', () => {
       boardConfig.updatePosition()
 
       expect(mockBoardApi.setPosition).toHaveBeenCalledWith(
-        'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+        'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
       )
     })
 
     it('should handle boardApi being set and unset', () => {
       const mockBoardApi = {
         setPosition: vi.fn(),
-        toggleOrientation: vi.fn()
+        toggleOrientation: vi.fn(),
       }
 
       boardConfig.boardApi.value = mockBoardApi as any

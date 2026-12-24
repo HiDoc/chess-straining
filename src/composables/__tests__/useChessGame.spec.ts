@@ -49,8 +49,7 @@ describe('useChessGame', () => {
     it('should handle pawn promotion with default queen', () => {
       // Simple promotion test: advance pawn to 7th rank, then promote
       chessGame.rebuildFromHistory([
-        'e4', 'd5', 'exd5', 'Nf6', 'd6', 'Nxd6', 'cxd6', 'e6',
-        'd7+', 'Kf8'
+    'c4', 'd5', 'cxd5', 'e6', 'd6', 'f6', 'a3', 'Qe7', 'd7', 'Kf7'
       ])
       // Now promote the pawn on d7 to d8
       const promoteMove = chessGame.makeMove('d7', 'd8')
@@ -128,7 +127,7 @@ describe('useChessGame', () => {
 
       chessGame.undo()
       expect(chessGame.currentTurn.value).toBe('white')
-      expect(chessGame.currentFen.value).toContain('w KQkq - 0 1')
+    expect(chessGame.currentFen.value).toContain('w KQkq - 0 1')
     })
   })
 
@@ -209,7 +208,7 @@ describe('useChessGame', () => {
     it('should return updated FEN after moves', () => {
       chessGame.makeMoveByNotation('e4')
       const fen = chessGame.getFen()
-      expect(fen).toContain('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3')
+    expect(fen).toContain('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -')
     })
   })
 

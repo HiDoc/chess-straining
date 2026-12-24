@@ -8,6 +8,7 @@
     "dev:web": "vite --mode web",
     "dev:host": "vite --mode web --host",
     "build": "run-p type-check:build \"build-only {@}\" --",
+    "build:web": "npm run type-check:build && vite build --mode web",
     "preview": "vite preview",
     "test:unit": "vitest",
     "build-only": "vite build",

@@ -1,45 +1,32 @@
-# .
+# Opening practice
 
-This template should help get you started developing with Vue 3 in Vite.
+Opening practice is a Vue 3 chess repertoire trainer. It keeps the board in the center of a three-region workspace: browse repertoire lines on the left, inspect or play the line in the middle, and manage the current session on the right.
 
-## Recommended IDE Setup
+## Use the trainer
 
-[VSCode](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+Choose a saved line from the repertoire tree, then use the mode selector:
 
-## Type Support for `.vue` Imports in TS
+- **Replay** steps through a line without changing it. Use the first, previous, next, and last controls, click a move, or use `←`, `→`, `Home`, and `End` when focus is outside a form control.
+- **Train** hides future moves and checks your moves against the selected line. Hints reveal the next move through the notification area; they do not add a move to the board.
+- **Edit** lets you play moves to extend the current repertoire.
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
+Repertoire changes are saved in the browser under the `chess-repertoire` local-storage key. Use the repertoire panel's JSON import and export actions for backups or for moving a repertoire between browsers. The bundled starter repertoire is [public/repertoire.json](public/repertoire.json).
 
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+## Project setup
 
 ```sh
 npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
 npm run dev
 ```
 
-### Type-Check, Compile and Minify for Production
+For browser-host development, use `npm run dev:web`. Build the web app with `npm run build:web`; this runs the build type check first. The Electron-oriented development and packaging commands remain available through `npm run dev` and `npm run electron:build`.
 
 ```sh
-npm run build
+npm run build:web
 ```
 
-### Run Unit Tests with [Vitest](https://vitest.dev/)
+Run the unit tests with:
 
 ```sh
 npm run test:unit
-```
-
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-npm run lint
 ```

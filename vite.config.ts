@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     vueDevTools(),
-    mode !== 'web' && electron({
+    mode !== 'web' && mode !== 'test' && electron({
       main: {
         entry: 'electron/main.ts',
       },

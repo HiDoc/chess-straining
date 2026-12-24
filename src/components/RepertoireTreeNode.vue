@@ -1,334 +1,359 @@
 <template>
-  <div class="tree-node">
+  <div v-if="isVisible" class="tree-node" role="treeitem" :aria-level="depth + 1">
     <div
-      class="node-content"
-      :class="{ highlighted: isHighlighted }"
-      :style="{ paddingLeft: `${depth * 10}px` }"
-      @click="navigateToPosition"
+      class="node-row"
+      :class="{ 'node-row-current': isCurrent, 'node-row-path': isOnCurrentPath }"
     >
-      <div class="node-info">
-        <span class="move-pair">
-          <span class="move-number"
-            >{{ Math.floor(depth / 2) + 1 }}{{ depth % 2 === 1 ? '...' : '.' }}</span
-          >
-          <span
-            class="move-text"
-            :class="{ 'white-move': depth % 2 === 0, 'black-move': depth % 2 === 1 }"
-          >
-            {{ move }}
-          </span>
-        </span>
-        <span v-if="children.name" class="inline-name"> {{ children.name }}</span>
-      </div>
-
-      <div class="node-actions">
+      <button
+        ref="positionButton"
+        class="position-button"
+        type="button"
+        data-tree-position
+        :data-tree-path="path.join('/')"
+        :aria-current="isCurrent ? 'location' : undefined"
+        :aria-expanded="hasVisibleChildren ? isExpanded : undefined"
+        :title="`Go to ${move}`"
+        @click="navigateToPosition"
+        @keydown="handlePositionKeydown"
+      >
+        <span class="move-number" aria-hidden="true">{{ moveNumber }}</span
+        ><span class="move-text">{{ move }}</span
+        ><span v-if="children.name" class="line-name">{{ children.name }}</span>
+      </button>
+      <div class="node-actions" aria-label="Line actions">
         <button
-          @click="$emit('addResponse', path)"
-          class="action-icon add-icon"
-          title="Add response"
+          type="button"
+          class="tree-action"
+          :aria-label="`Add response to ${move}`"
+          :title="`Add response to ${move}`"
+          @click.stop="$emit('addResponse', path)"
         >
-          +
-        </button>
-        <button @click="showNameDialog" class="action-icon name-icon" title="Name this line">
-          ✏️
-        </button>
-        <button
-          @click="$emit('deleteMove', path)"
-          class="action-icon delete-icon"
-          title="Delete move"
-        >
-          🗑️
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 3v10M3 8h10" />
+          </svg>
         </button>
         <button
-          @click="toggleExpanded"
-          class="action-icon expand-icon"
-          v-if="hasChildren"
-          :title="isExpanded ? 'Collapse' : 'Expand'"
+          type="button"
+          class="tree-action"
+          :aria-label="`${children.name ? 'Rename' : 'Name'} line ${move}`"
+          :title="`${children.name ? 'Rename' : 'Name'} line ${move}`"
+          @click.stop="$emit('nameLine', path)"
         >
-          {{ isExpanded ? '▼' : '▶' }}
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path
+              d="m10.8 2.4 2.8 2.8M3 13l.7-3.1L10.8 2.8a1.3 1.3 0 0 1 1.8 0l.6.6a1.3 1.3 0 0 1 0 1.8l-7.1 7.1L3 13Z"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="tree-action tree-action-danger"
+          @click.stop="$emit('deleteMove', path)"
+          :aria-label="`Delete ${move}`"
+          :title="`Delete ${move}`"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path
+              d="M3.5 4.5h9M6 4.5V3h4v1.5M5 6.5v5.8m3-5.8v5.8m3-5.8v5.8M4.5 4.5l.6 9h5.8l.6-9"
+            />
+          </svg>
+        </button>
+        <button
+          v-if="hasVisibleChildren"
+          type="button"
+          class="expand-button"
+          :aria-label="isExpanded ? `Collapse responses to ${move}` : `Expand responses to ${move}`"
+          :aria-expanded="isExpanded"
+          @click.stop="toggleExpanded"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="m4 6 4 4 4-4" />
+          </svg>
         </button>
       </div>
     </div>
-
-    <div v-if="isExpanded && hasChildren" class="children">
-      <template v-for="(childMoves, childMove) in children" :key="childMove">
-        <RepertoireTreeNode
-          v-if="childMove !== 'name'"
-          :move="String(childMove)"
-          :children="childMoves as RepertoireMove"
-          :depth="depth + 1"
-          :path="[...path, String(childMove)]"
-          :current-line="currentLine"
-          :is-highlighted="isChildHighlighted(String(childMove))"
-          @edit-move="$emit('editMove', $event)"
-          @delete-move="$emit('deleteMove', $event)"
-          @add-response="$emit('addResponse', $event)"
-          @navigate-to-position="$emit('navigateToPosition', $event)"
-          @name-line="(path, name) => $emit('nameLine', path, name)"
-        />
-      </template>
-    </div>
-
-    <div v-if="isExpanded && !hasChildren" class="end-line">
-      <div :style="{ paddingLeft: `${(depth + 1) * 20}px` }" class="end-marker">
-        📍 End of line
-        <span v-if="lineName" class="line-name">- {{ lineName }}</span>
-      </div>
+    <div v-if="isExpanded && hasVisibleChildren" class="children" role="group">
+      <RepertoireTreeNode
+        v-for="(childMoves, childMove) in children"
+        v-show="
+          childMove !== 'name' && childMatches(String(childMove), childMoves as RepertoireMove)
+        "
+        :key="childMove"
+        :move="String(childMove)"
+        :children="childMoves as RepertoireMove"
+        :depth="depth + 1"
+        :path="[...path, String(childMove)]"
+        :current-line="currentLine"
+        :filter-query="filterQuery"
+        @delete-move="$emit('deleteMove', $event)"
+        @add-response="$emit('addResponse', $event)"
+        @navigate-to-position="$emit('navigateToPosition', $event)"
+        @name-line="$emit('nameLine', $event)"
+      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { RepertoireMove } from '../stores/repertoire'
-
 interface Props {
   move: string
   children: RepertoireMove
   depth: number
   path: string[]
   currentLine?: string[]
-  isHighlighted?: boolean
-  lineName?: string
+  filterQuery?: string
 }
-
-const props = defineProps<Props>()
-
+const props = withDefaults(defineProps<Props>(), { currentLine: () => [], filterQuery: '' })
 const emit = defineEmits<{
-  editMove: [path: string[]]
   deleteMove: [path: string[]]
   addResponse: [path: string[]]
   navigateToPosition: [path: string[]]
-  nameLine: [path: string[], name: string]
+  nameLine: [path: string[]]
 }>()
-
 const isExpanded = ref(false)
-
-const hasChildren = computed(() => {
-  const keys = Object.keys(props.children)
-  // Filter out 'name' key when checking for children
-  return keys.filter((k) => k !== 'name').length > 0
-})
-
-watch(
-  () => props.currentLine,
-  (newLine) => {
-    if (!newLine) return
-
-    // If the current line includes this node's path, expand it
-    // Only expand if the current line goes deeper than this node
-    if (newLine.length > props.path.length) {
-      const isPathInLine = props.path.every((move, index) => move === newLine[index])
-      if (isPathInLine) {
-        isExpanded.value = true
-      }
-    }
-  },
-  { immediate: true, deep: true },
+const positionButton = ref<HTMLButtonElement | null>(null)
+const childEntries = computed(() =>
+  Object.entries(props.children).filter(([key, value]) => key !== 'name' && isMoveNode(value)),
 )
-
-function isChildHighlighted(childMove: string): boolean {
-  if (!props.currentLine) return false
-  const currentIndex = props.depth + 1
-  return props.currentLine[currentIndex] === childMove
+const query = computed(() => props.filterQuery.trim().toLocaleLowerCase())
+function isMoveNode(value: unknown): value is RepertoireMove {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-
+function branchMatches(moveName: string, node: RepertoireMove): boolean {
+  if (!query.value) return true
+  if (
+    moveName.toLocaleLowerCase().includes(query.value) ||
+    (typeof node.name === 'string' && node.name.toLocaleLowerCase().includes(query.value))
+  )
+    return true
+  return Object.entries(node).some(
+    ([childMove, childNode]) =>
+      childMove !== 'name' && isMoveNode(childNode) && branchMatches(childMove, childNode),
+  )
+}
+function childMatches(childMove: string, childNode: RepertoireMove): boolean {
+  return branchMatches(childMove, childNode)
+}
+const isVisible = computed(() => branchMatches(props.move, props.children))
+const hasVisibleChildren = computed(() =>
+  childEntries.value.some(
+    ([childMove, childNode]) => isMoveNode(childNode) && branchMatches(childMove, childNode),
+  ),
+)
+const isOnCurrentPath = computed(() =>
+  props.path.every((value, index) => props.currentLine[index] === value),
+)
+const isCurrent = computed(
+  () =>
+    props.path.length === props.currentLine.length &&
+    isOnCurrentPath.value &&
+    props.currentLine.length > 0,
+)
+const moveNumber = computed(
+  () => `${Math.floor(props.depth / 2) + 1}${props.depth % 2 ? '...' : '.'}`,
+)
+watch(
+  () => [props.currentLine, props.filterQuery] as const,
+  () => {
+    if (
+      (isOnCurrentPath.value && props.currentLine.length > props.path.length) ||
+      (query.value && hasVisibleChildren.value)
+    )
+      isExpanded.value = true
+  },
+  { deep: true, immediate: true },
+)
 function toggleExpanded() {
   isExpanded.value = !isExpanded.value
 }
-
-function navigateToPosition(event: Event) {
-  // Prevent event bubbling to parent nodes
-  event.stopPropagation()
-
-  // Don't navigate if clicking on action buttons
-  if ((event.target as HTMLElement).closest('.node-actions')) {
-    return
-  }
-
+function navigateToPosition() {
   emit('navigateToPosition', props.path)
 }
-
-function showNameDialog(event: Event) {
-  event.stopPropagation()
-  const currentName = props.children.name || ''
-  const name = prompt('Enter a name for this line:', currentName)
-  if (name !== null) {
-    emit('nameLine', props.path, name)
+function visiblePositionButtons(): HTMLButtonElement[] {
+  const root = positionButton.value?.closest('.repertoire-tree')
+  return root ? Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tree-position]')) : []
+}
+async function focusRelativePosition(offset: number) {
+  const buttons = visiblePositionButtons()
+  const currentIndex = buttons.indexOf(positionButton.value as HTMLButtonElement)
+  buttons[currentIndex + offset]?.focus()
+}
+async function handlePositionKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    await focusRelativePosition(event.key === 'ArrowDown' ? 1 : -1)
+    return
+  }
+  if (event.key === 'Home' || event.key === 'End') {
+    event.preventDefault()
+    const buttons = visiblePositionButtons()
+    ;(event.key === 'Home' ? buttons[0] : buttons[buttons.length - 1])?.focus()
+    return
+  }
+  if (event.key === 'ArrowRight' && hasVisibleChildren.value) {
+    event.preventDefault()
+    if (!isExpanded.value) {
+      isExpanded.value = true
+      await nextTick()
+    }
+    positionButton.value?.parentElement?.parentElement
+      ?.querySelector<HTMLButtonElement>('.children [data-tree-position]')
+      ?.focus()
+    return
+  }
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    if (isExpanded.value) {
+      isExpanded.value = false
+      return
+    }
+    positionButton.value
+      ?.closest('.children')
+      ?.parentElement?.querySelector<HTMLButtonElement>(':scope > .node-row [data-tree-position]')
+      ?.focus()
   }
 }
 </script>
 
 <style scoped>
 .tree-node {
-  margin: 2px 0;
+  min-width: 0;
 }
-
-.node-content {
+.node-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 6px 8px;
-  border-radius: 4px;
-  transition: background-color 0.2s;
+  gap: 0.25rem;
+  min-height: 2.5rem;
+  border-radius: 0.5rem;
+}
+.node-row:hover,
+.node-row:focus-within {
+  background: var(--surface-muted, #eef3f8);
+}
+.node-row-current {
+  background: var(--accent-soft, #dbeafe);
+  box-shadow: inset 3px 0 var(--accent, #2563eb);
+}
+.node-row-path {
+  background: color-mix(in srgb, var(--accent-soft, #dbeafe) 46%, transparent);
+}
+.position-button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex: 1;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.55rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--text, #172033);
+  text-align: left;
   cursor: pointer;
 }
-
-.node-content:hover {
-  background-color: #f0f0f0;
+.position-button:focus-visible,
+.tree-action:focus-visible,
+.expand-button:focus-visible {
+  outline: 3px solid var(--accent, #2563eb);
+  outline-offset: 1px;
 }
-
-.node-content.highlighted {
-  background-color: #fff3cd;
-  border-left: 3px solid #ffc107;
-  font-weight: bold;
-}
-
-.dark-mode .node-content.highlighted {
-  background-color: #2d2f1a !important;
-  border-left-color: #f6d55c !important;
-}
-
-.node-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-}
-
-.move-pair {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .move-number {
-  font-size: 12px;
-  color: #666;
-  font-weight: normal;
-  min-width: 20px;
+  width: 2rem;
+  flex: 0 0 2rem;
+  color: var(--text-muted, #536276);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
-
-.dark-mode .move-number {
-  color: #a0aec0 !important;
-}
-
 .move-text {
-  font-weight: bold;
-  font-family: 'Courier New', monospace;
+  padding: 0.18rem 0.42rem;
+  border-radius: 0.3rem;
+  background: var(--surface-muted, #eef3f8);
+  color: var(--text, #172033);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.84rem;
+  font-weight: 700;
 }
-
-.white-move {
-  color: #2c3e50;
-  background: #ecf0f1;
-  padding: 2px 6px;
-  border-radius: 3px;
+.line-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted, #536276);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.dark-mode .white-move {
-  color: #2c3e50;
-}
-.black-move {
-  color: #ecf0f1;
-  background: #2c3e50;
-  padding: 2px 6px;
-  border-radius: 3px;
-}
-
-.depth-indicator {
-  font-size: 12px;
-  color: #666;
-  background: #e9ecef;
-  padding: 2px 6px;
-  border-radius: 12px;
-}
-
 .node-actions {
   display: flex;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity 0.2s;
+  align-items: center;
+  gap: 0.15rem;
+  padding-right: 0.25rem;
 }
-
-.node-content:hover .node-actions {
-  opacity: 1;
-}
-
-.action-icon {
-  background: none;
-  border: none;
+.tree-action {
+  display: grid;
+  width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0.35rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--text-muted, #536276);
+  font-size: 0.72rem;
   cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 3px;
-  font-size: 12px;
-  transition: background-color 0.2s;
 }
-
-.add-icon {
-  color: #28a745;
-  font-weight: bold;
+.tree-action svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
 }
-
-.add-icon:hover {
-  background: #28a745;
-  color: white;
+.tree-action:hover {
+  background: var(--surface, #fff);
+  color: var(--accent, #2563eb);
 }
-
-.edit-icon:hover {
-  background: #ffc107;
+.tree-action-danger:hover {
+  color: var(--danger, #c0392b);
 }
-
-.name-icon {
-  color: #6f42c1;
+.expand-button {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--text-muted, #536276);
+  cursor: pointer;
 }
-
-.name-icon:hover {
-  background: #6f42c1;
-  color: white;
+.expand-button svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  transition: transform 0.16s ease;
 }
-
-.delete-icon:hover {
-  background: #dc3545;
+.node-row:has(+ .children) .expand-button svg {
+  transform: rotate(180deg);
 }
-
-.expand-icon {
-  color: #007bff;
-  font-weight: bold;
-}
-
-.expand-icon:hover {
-  background: #007bff;
-  color: white;
-}
-
 .children {
-  border-left: 2px solid #dee2e6;
-  margin-left: 0px;
+  margin: 0.1rem 0 0.1rem 0.95rem;
+  padding-left: 0.55rem;
+  border-left: 1px solid var(--border, #d8e0ea);
 }
-
-.end-line {
-  margin: 4px 0;
-}
-
-.end-marker {
-  font-size: 12px;
-  color: #28a745;
-  font-style: italic;
-  padding: 4px 8px;
-}
-
-.line-name {
-  color: #6f42c1;
-  font-weight: bold;
-  font-style: normal;
-  margin-left: 8px;
-}
-
-.inline-name {
-  font-weight: normal;
-  font-style: italic;
-  opacity: 0.9;
-}
-.dark-mode .inline-name:hover {
-  color: black;
+@media (max-width: 540px) {
+  .node-actions {
+    gap: 0;
+  }
+  .line-name {
+    display: none;
+  }
 }
 </style>

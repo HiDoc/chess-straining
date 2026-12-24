@@ -1,87 +1,92 @@
-import { ref, reactive, type ComputedRef } from 'vue'
+import { reactive, ref, type ComputedRef } from 'vue'
 import type { BoardApi } from 'vue3-chessboard'
 import type { UseChessGame } from './useChessGame'
+import type { TrainingMode } from './useTrainingSession'
 
-/**
- * Board Configuration Composable
- *
- * Manages chess board visual configuration and state updates.
- *
- * Responsibilities:
- * - Manage board orientation
- * - Configure board visual settings
- * - Update board position from game state
- * - Handle board API interactions
- */
 export function useBoardConfig(
   chessGame: UseChessGame,
-  currentColor: ComputedRef<'white' | 'black'>
+  currentColor: ComputedRef<'white' | 'black'>,
+  mode?: ComputedRef<TrainingMode>,
 ) {
-  const boardApi = ref<(BoardApi & { setPosition: (fen: string) => void }) | null>(null)
-
+  const boardApi = ref<BoardApi | null>(null)
+  const pendingFen = ref<string | null>(null)
   const config = reactive({
-    orientation: 'white' as 'white' | 'black',
     coordinates: true,
     autoCastle: true,
-    viewOnly: false,
-    disableContextMenu: false,
-    addPieceZIndex: false,
-    blockTouchScroll: false,
-    highlight: {
-      lastMove: true,
-      check: true
-    },
-    animation: {
-      enabled: true,
-      duration: 200
-    },
+    orientation: 'white' as 'white' | 'black',
+    viewOnly: mode?.value === 'replay',
     movable: {
       free: false,
-      color: 'white' as 'white' | 'black',
+      color: 'white' as 'white' | 'black' | 'both',
       showDests: true,
-      events: {}
     },
-    drawable: {
-      enabled: false
-    }
+    drawable: { enabled: false },
+    highlight: { lastMove: true, check: true },
+    animation: { enabled: true, duration: 200 },
+    addPieceZIndex: true,
   })
 
-  /**
-   * Set board orientation
-   * @param orientation - 'white' or 'black' perspective
-   */
+  function setBoardApi(api: BoardApi | null): void {
+    boardApi.value = api
+    if (api && pendingFen.value) {
+      api.setPosition(pendingFen.value)
+      pendingFen.value = null
+    }
+    applyConfig()
+  }
+
+  function redraw(): void {
+    // setConfig is the public redraw path and refreshes cached bounds after
+    // the responsive frame receives its final dimensions.
+    applyConfig()
+  }
+
+  function applyConfig(): void {
+    const api = boardApi.value as (BoardApi & { setConfig?: BoardApi['setConfig'] }) | null
+    api?.setConfig?.(config)
+  }
+
   function setOrientation(orientation: 'white' | 'black'): void {
     config.orientation = orientation
   }
 
-  /**
-   * Update board position to match current game state
-   * Also updates which pieces are movable based on current turn
-   */
-  function updatePosition(): void {
-    if (boardApi.value) {
-      boardApi.value.setPosition(chessGame.currentFen.value)
-    }
-
-    // Update movable color based on current turn
-    config.movable.color = chessGame.currentTurn.value
-
-    // Ensure orientation matches current player color
-    config.orientation = currentColor.value
+  function setReadOnly(readOnly: boolean): void {
+    config.viewOnly = readOnly
+    // vue3-chessboard uses viewOnly for the board-level guard. Keeping the
+    // movable color in sync also prevents stale destinations after mode changes.
+    config.movable.color = readOnly ? 'white' : chessGame.currentTurn.value
+    applyConfig()
   }
 
-  /**
-   * Toggle board orientation using the board API
-   * Used for smooth animation when switching colors
-   */
+  /** Apply the latest game state, or queue it until board-created fires. */
+  function updatePosition(): void {
+    const fen = chessGame.currentFen.value
+    if (boardApi.value) boardApi.value.setPosition(fen)
+    else pendingFen.value = fen
+    if (mode) {
+      if (mode.value === 'edit') {
+        config.movable.color = 'both'
+        config.viewOnly = false
+      } else if (mode.value === 'train') {
+        // Only the learner's pieces should be draggable. viewOnly also blocks
+        // the board while an exact repertoire reply is pending.
+        config.movable.color = currentColor.value
+        config.viewOnly = chessGame.currentTurn.value !== currentColor.value
+      } else {
+        config.movable.color = currentColor.value
+        config.viewOnly = true
+      }
+    } else {
+      config.movable.color = chessGame.currentTurn.value
+    }
+    config.orientation = currentColor.value
+    applyConfig()
+  }
+
   function toggleOrientation(): void {
     boardApi.value?.toggleOrientation()
   }
 
-  /**
-   * Initialize board orientation
-   * Should be called on mount
-   */
   function initializeOrientation(color: 'white' | 'black'): void {
     config.orientation = color
   }
@@ -89,10 +94,13 @@ export function useBoardConfig(
   return {
     boardApi,
     config,
+    setBoardApi,
+    redraw,
     setOrientation,
+    setReadOnly,
     updatePosition,
     toggleOrientation,
-    initializeOrientation
+    initializeOrientation,
   }
 }
 

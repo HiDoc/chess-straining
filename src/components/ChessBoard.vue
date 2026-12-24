@@ -1,22 +1,29 @@
 <template>
-  <div class="chess-board-container">
-    <TheChessboard
-      :board-config="boardConfig.config"
-      @board-created="(api) => (boardConfig.boardApi.value = api)"
-      @move="handleMove"
-    />
+  <div class="chess-board-container" :data-mode="mode">
+    <div ref="boardFrame" class="board-frame">
+      <TheChessboard
+        :board-config="boardConfig.config"
+        :reactive-config="true"
+        @board-created="handleBoardCreated"
+        @move="handleMove"
+      />
+    </div>
+    <!-- Kept mounted for compatibility with integrations that provide these
+         components. Replay/training state never opens them automatically. -->
     <LineCompletePopup ref="lineCompletePopup" />
     <TranspositionPopup ref="transpositionPopup" />
+    <p v-if="statusText" class="board-status" aria-live="polite">{{ statusText }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Chess } from 'chess.js'
 import { TheChessboard } from 'vue3-chessboard'
 import 'vue3-chessboard/style.css'
-import { useRepertoireStore } from '../stores/repertoire'
+import { useRepertoireStore, type RepertoireMove } from '../stores/repertoire'
 import { useChessGame } from '../composables/useChessGame'
-import { useTrainingSession } from '../composables/useTrainingSession'
+import { useTrainingSession, type TrainingMode } from '../composables/useTrainingSession'
 import { useOpponentEngine } from '../composables/useOpponentEngine'
 import { useBoardConfig } from '../composables/useBoardConfig'
 import LineCompletePopup from './LineCompletePopup.vue'
@@ -26,103 +33,292 @@ const emit = defineEmits<{
   showToast: [message: string, type: 'success' | 'error' | 'info']
 }>()
 
-// Initialize store and composables
 const repertoireStore = useRepertoireStore()
 const chessGame = useChessGame()
 const trainingSession = useTrainingSession(chessGame, repertoireStore)
-const boardConfig = useBoardConfig(chessGame, trainingSession.currentColor)
+const boardConfig = useBoardConfig(chessGame, trainingSession.currentColor, trainingSession.mode)
+const replayLineState = ref<string[]>([])
+const replayIndexState = ref(0)
+const isThinking = ref(false)
+const isMounted = ref(false)
+const syncingPath = ref(false)
+const ignoredSessionIds = new Set<number>()
+const boardFrame = ref<HTMLElement | null>(null)
+let boardResizeObserver: ResizeObserver | null = null
+let redrawTimer: ReturnType<typeof setTimeout> | null = null
+
+const lineCompletePopup = ref<{ show: () => void } | null>(null)
+const transpositionPopup = ref<unknown>(null)
+
 const opponentEngine = useOpponentEngine(
   chessGame,
   repertoireStore,
   (move) => {
+    if (!isMounted.value) return
+    isThinking.value = false
+    boardConfig.updatePosition()
     emit('showToast', `Opponent played: ${move}`, 'info')
-    boardConfig.updatePosition()
-    handleTranspositionCheck()
-    checkLineComplete()
   },
-  () => emit('showToast', 'No opponent responses available for this position.', 'info')
+  () => {
+    isThinking.value = false
+    boardConfig.updatePosition()
+    emit('showToast', 'No repertoire response is available for this position.', 'info')
+  },
 )
 
-// Popup refs
-const lineCompletePopup = ref<{ show: () => void } | null>(null)
-const transpositionPopup = ref<{
-  show: (path: string[], onConfirm: () => void, onCancel: () => void) => void
-} | null>(null)
-
-// Watch for color changes
-watch(trainingSession.currentColor, handleColorChange)
-
-// Watch for repertoire navigation (when clicking on moves in repertoire panel)
-watch(
-  () => repertoireStore.gameHistory,
-  (newHistory) => {
-    // Rebuild game from history when navigating via repertoire panel
-    chessGame.reset()
-    chessGame.rebuildFromHistory(newHistory)
-    boardConfig.updatePosition()
-  },
-  { deep: true }
+const mode = computed(() => trainingSession.mode.value)
+const replayLine = computed(() => replayLineState.value.slice())
+const replayIndex = computed(() => replayIndexState.value)
+const currentTurn = computed(() => chessGame.currentTurn.value)
+const isLineCompleted = computed(() => trainingSession.shouldShowLineComplete())
+const canRollback = computed(() => {
+  if (mode.value === 'replay' || repertoireStore.currentLine.length === 0) return false
+  if (
+    mode.value === 'train' &&
+    currentTurn.value === trainingSession.currentColor.value &&
+    repertoireStore.currentLine.length === 1
+  ) {
+    return false
+  }
+  return true
+})
+const canCancelOpponent = computed(
+  () => mode.value === 'train' && isThinking.value && repertoireStore.currentLine.length > 0,
 )
-
-onMounted(async () => {
-  await repertoireStore.loadRepertoire()
-  boardConfig.initializeOrientation(trainingSession.currentColor.value)
-
-  setTimeout(() => {
-    boardConfig.updatePosition()
-    startInitialTurn()
-  }, 100)
+const statusText = computed(() => {
+  if (mode.value === 'replay') {
+    return replayLineState.value.length
+      ? `Replay · ${replayIndexState.value}/${replayLineState.value.length}`
+      : 'Replay · start position'
+  }
+  if (mode.value === 'edit') return 'Edit mode · play either side to extend the repertoire'
+  if (isLineCompleted.value) return 'Line complete · train this line again or choose another line'
+  if (isThinking.value) return 'Opponent is thinking…'
+  return currentTurn.value === trainingSession.currentColor.value ? 'Your turn' : "Opponent's turn"
 })
 
-function startInitialTurn() {
-  if (trainingSession.currentColor.value === 'black' && !trainingSession.isEditMode.value) {
-    opponentEngine.schedule(500)
-  } else {
-    const availableMoves = trainingSession.getAvailableMoves()
-    if (availableMoves.length > 0) {
-      emit('showToast', `Your turn! Available moves: ${availableMoves.join(', ')}`, 'info')
-    } else {
-      emit('showToast', 'No repertoire loaded. Use Edit Mode to add moves.', 'info')
+function childKeys(node: RepertoireMove): string[] {
+  return Object.keys(node).filter((key) => key !== 'name')
+}
+
+/** Complete a selected prefix by taking the first legal child at every node. */
+function completeLine(prefix: string[]): string[] {
+  const color = repertoireStore.currentColor
+  let node = repertoireStore.repertoire[color]
+  const line = [...prefix]
+  const probe = new Chess()
+
+  for (const move of prefix) {
+    const next = node[move]
+    if (!next || typeof next !== 'object') return line
+    try {
+      probe.move(move)
+    } catch {
+      return line
     }
+    node = next as RepertoireMove
+  }
+
+  while (true) {
+    const nextMove = childKeys(node).find((move) => {
+      try {
+        probe.move(move)
+        probe.undo()
+        return true
+      } catch {
+        return false
+      }
+    })
+    if (!nextMove) return line
+    try {
+      probe.move(nextMove)
+    } catch {
+      return line
+    }
+    line.push(nextMove)
+    node = node[nextMove] as RepertoireMove
   }
 }
 
-function handleColorChange(newColor: 'white' | 'black') {
-  chessGame.reset()
-  boardConfig.toggleOrientation()
-  boardConfig.setOrientation(newColor)
+function allCompleteLines(node: RepertoireMove, prefix: string[] = []): string[][] {
+  const keys = childKeys(node)
+  if (!keys.length) return prefix.length ? [prefix] : []
+  return keys.flatMap((move) => allCompleteLines(node[move] as RepertoireMove, [...prefix, move]))
+}
+
+function randomCompleteLine(): string[] {
+  const lines = allCompleteLines(repertoireStore.repertoire[repertoireStore.currentColor])
+  if (!lines.length) return []
+  return lines[Math.floor(Math.random() * lines.length)] ?? []
+}
+
+function handleBoardCreated(api: Parameters<NonNullable<typeof boardConfig.setBoardApi>>[0]) {
+  boardConfig.setBoardApi(api)
   boardConfig.updatePosition()
-
-  if (newColor === 'black' && !trainingSession.isEditMode.value) {
-    opponentEngine.schedule(500)
-  } else {
-    const availableMoves = trainingSession.getAvailableMoves()
-    if (availableMoves.length > 0) {
-      emit(
-        'showToast',
-        `New session started! Available moves: ${availableMoves.join(', ')}`,
-        'info',
-      )
-    }
-  }
+  // The chessground instance can be created before the flex layout has its
+  // final size. Refresh once after the first layout pass as a fallback for
+  // environments without ResizeObserver.
+  redrawTimer = setTimeout(() => {
+    redrawTimer = null
+    if (isMounted.value) boardConfig.redraw()
+  }, 0)
 }
 
-function handleMove({ from, to }: { from: string; to: string }) {
-  // Check whose turn it is before making the move
-  if (
-    !trainingSession.isEditMode.value &&
-    chessGame.currentTurn.value !== trainingSession.currentColor.value
-  ) {
-    emit(
-      'showToast',
-      `Wait for opponent's move! It's ${chessGame.currentTurn.value}'s turn.`,
-      'error',
-    )
+function setDisplayedPath(path: string[]): void {
+  syncingPath.value = true
+  const samePath =
+    repertoireStore.currentLine.length === path.length &&
+    repertoireStore.currentLine.every((move, index) => move === path[index]) &&
+    repertoireStore.gameHistory.length === path.length &&
+    repertoireStore.gameHistory.every((move, index) => move === path[index])
+  if (!samePath) {
+    repertoireStore.currentLine = [...path]
+    repertoireStore.gameHistory = [...path]
+  }
+  chessGame.reset()
+  chessGame.rebuildFromHistory(path)
+  boardConfig.updatePosition()
+  syncingPath.value = false
+}
+
+function startStoreSession(color: 'white' | 'black'): void {
+  repertoireStore.startNewSession(color)
+  // Board initiated resets are already synchronized by their caller. The
+  // session watcher should only handle external store navigation.
+  ignoredSessionIds.add(repertoireStore.sessionId)
+}
+
+function syncReplayFromPath(path: string[]): void {
+  opponentEngine.clearAll()
+  isThinking.value = false
+  replayLineState.value = completeLine(path)
+  replayIndexState.value = Math.min(path.length, replayLineState.value.length)
+  setDisplayedPath(replayLineState.value.slice(0, replayIndexState.value))
+}
+
+function startTrainingLine(line: string[]): void {
+  opponentEngine.clearAll()
+  isThinking.value = false
+  trainingSession.setMode('train')
+  trainingSession.setTrainingLine(line)
+  replayLineState.value = [...line]
+  replayIndexState.value = 0
+  startStoreSession(trainingSession.currentColor.value)
+  chessGame.reset()
+  boardConfig.updatePosition()
+  scheduleExpectedReply()
+}
+
+function scheduleExpectedReply(): void {
+  if (mode.value !== 'train' || currentTurn.value === trainingSession.currentColor.value) return
+  const expected = trainingSession.expectedMove()
+  if (!expected) {
+    isThinking.value = false
+    return
+  }
+  isThinking.value = true
+  opponentEngine.schedule(300, expected)
+}
+
+function setMode(nextMode: TrainingMode): void {
+  opponentEngine.clearAll()
+  isThinking.value = false
+
+  if (nextMode === 'replay') {
+    const selected =
+      mode.value === 'edit'
+        ? completeLine(repertoireStore.currentLine)
+        : replayLineState.value.length
+          ? replayLineState.value
+          : (trainingSession.trainingLine.value ?? completeLine(repertoireStore.currentLine))
+    replayLineState.value = [...selected]
+    replayIndexState.value = Math.min(repertoireStore.currentLine.length, selected.length)
+    trainingSession.setTrainingLine(null)
+    trainingSession.setMode('replay')
+    setDisplayedPath(selected.slice(0, replayIndexState.value))
+    return
+  }
+
+  if (nextMode === 'train') {
+    const selected = replayLineState.value.length
+      ? replayLineState.value
+      : (trainingSession.trainingLine.value ?? completeLine(repertoireStore.currentLine))
+    startTrainingLine(selected)
+    return
+  }
+
+  trainingSession.setMode('edit')
+  trainingSession.setTrainingLine(null)
+  boardConfig.setReadOnly(false)
+  boardConfig.updatePosition()
+}
+
+function newSession(): void {
+  const line = randomCompleteLine()
+  startTrainingLine(line)
+  emit(
+    'showToast',
+    line.length ? 'New training line selected.' : 'No repertoire lines are available.',
+    'info',
+  )
+}
+
+function trainLine(): void {
+  const line = replayLineState.value.length
+    ? replayLineState.value
+    : completeLine(repertoireStore.currentLine)
+  startTrainingLine(line)
+}
+
+function seekReplay(index: number): void {
+  if (mode.value !== 'replay') setMode('replay')
+  const nextIndex = Math.max(0, Math.min(Math.trunc(index), replayLineState.value.length))
+  replayIndexState.value = nextIndex
+  setDisplayedPath(replayLineState.value.slice(0, nextIndex))
+}
+
+function firstReplay(): void {
+  seekReplay(0)
+}
+
+function previousReplay(): void {
+  seekReplay(replayIndexState.value - 1)
+}
+
+function nextReplay(): void {
+  seekReplay(replayIndexState.value + 1)
+}
+
+function lastReplay(): void {
+  seekReplay(replayLineState.value.length)
+}
+
+function hint(): string | null {
+  const next =
+    mode.value === 'replay'
+      ? replayLineState.value[replayIndexState.value]
+      : trainingSession.expectedMove()
+  if (!next) {
+    emit('showToast', 'There is no next move in this line.', 'info')
+    return null
+  }
+  emit('showToast', `Hint: ${next}`, 'info')
+  return next
+}
+
+function handleMove({ from, to }: { from: string; to: string }): void {
+  if (mode.value === 'replay') {
+    emit('showToast', 'Replay mode is read-only. Start training to play this line.', 'info')
+    boardConfig.updatePosition()
+    return
+  }
+  if (mode.value !== 'edit' && currentTurn.value !== trainingSession.currentColor.value) {
+    emit('showToast', `Wait for opponent's move! It's ${currentTurn.value}'s turn.`, 'error')
+    boardConfig.updatePosition()
     return
   }
 
   const moveResult = chessGame.makeMove(from, to)
-
   if (!moveResult) {
     emit('showToast', 'Invalid chess move!', 'error')
     boardConfig.updatePosition()
@@ -130,11 +326,8 @@ function handleMove({ from, to }: { from: string; to: string }) {
   }
 
   const result = trainingSession.handlePlayerMove(moveResult.san, chessGame.currentFen.value)
-
   if (!result.success) {
-    if (result.undoRequired) {
-      chessGame.undo()
-    }
+    if (result.undoRequired) chessGame.undo()
     emit('showToast', result.message, 'error')
     boardConfig.updatePosition()
     return
@@ -142,164 +335,198 @@ function handleMove({ from, to }: { from: string; to: string }) {
 
   emit('showToast', result.message, 'success')
   boardConfig.updatePosition()
-
-  if (result.checkTransposition) {
-    handleTranspositionCheck(result.continueTraining)
-  } else if (result.continueTraining) {
-    continueAfterPlayerMove()
-  }
-}
-
-function continueAfterPlayerMove() {
-  if (trainingSession.shouldShowLineComplete()) {
-    lineCompletePopup.value?.show()
-  } else {
-    opponentEngine.schedule(300)
-  }
-}
-
-function handleTranspositionCheck(shouldContinue = false) {
-  const transposition = repertoireStore.findTransposition(chessGame.currentFen.value)
-
-  if (transposition) {
-    transpositionPopup.value?.show(
-      transposition.path,
-      () => {
-        // Confirm: Jump to transposition
-        repertoireStore.navigateToPosition(transposition.path, transposition.color)
-        emit('showToast', 'Jumped to transposition!', 'success')
-        boardConfig.updatePosition()
-      },
-      () => {
-        // Cancel: Continue here if in training mode
-        if (shouldContinue && !trainingSession.isEditMode.value) {
-          continueAfterPlayerMove()
-        }
-      },
-    )
-  } else if (shouldContinue && !trainingSession.isEditMode.value) {
-    continueAfterPlayerMove()
-  }
-}
-
-function checkLineComplete() {
-  if (trainingSession.shouldShowLineComplete()) {
-    lineCompletePopup.value?.show()
-  }
-}
-
-function rollback() {
-  if (repertoireStore.currentLine.length < 1) return
-
-  trainingSession.rollback()
-  boardConfig.updatePosition()
-  emit('showToast', 'Position reset for retry', 'info')
-}
-
-function cancelOpponentMove() {
-  if (!canCancelOpponent.value) return
-
-  chessGame.undo()
-  repertoireStore.rollbackMove()
-  boardConfig.updatePosition()
-  emit('showToast', 'Opponent move canceled. Requesting different response.', 'info')
-
-  opponentEngine.schedule(500)
-}
-
-function toggleEditMode() {
-  opponentEngine.clearAll()
-  const newMode = trainingSession.toggleEditMode()
-
-  if (newMode) {
-    emit('showToast', 'Edit mode enabled. You can play both colors to add moves.', 'info')
-  } else {
-    emit('showToast', 'Edit mode disabled. Back to training mode.', 'info')
-  }
-}
-
-function newSession() {
-  opponentEngine.clearAll()
-  trainingSession.startSession(trainingSession.currentColor.value)
-  boardConfig.updatePosition()
-
-  if (trainingSession.currentColor.value === 'black') {
-    opponentEngine.schedule(500)
-  } else {
-    const availableMoves = trainingSession.getAvailableMoves()
-    if (availableMoves.length > 0) {
-      emit(
-        'showToast',
-        `New session started! Available moves: ${availableMoves.join(', ')}`,
-        'info',
-      )
+  if (mode.value === 'train') {
+    if (isLineCompleted.value) {
+      isThinking.value = false
     } else {
-      emit('showToast', 'No repertoire loaded. Use Edit Mode to add moves.', 'info')
+      scheduleExpectedReply()
     }
   }
 }
 
-function switchColor(orientation?: 'white' | 'black') {
+function rollback(): void {
   opponentEngine.clearAll()
-
-  if (orientation) {
-    repertoireStore.startNewSession(orientation)
-    return
-  }
-
-  const newColor = trainingSession.currentColor.value === 'white' ? 'black' : 'white'
-  repertoireStore.startNewSession(newColor)
-}
-
-function requestNewWhiteMove() {
-  opponentEngine.clearAll()
-  trainingSession.requestNewWhiteMove()
+  isThinking.value = false
+  if (!canRollback.value) return
+  trainingSession.rollback()
   boardConfig.updatePosition()
+  emit('showToast', 'Position reset for retry.', 'info')
 }
 
-// Computed properties for control panel
-const canCancelOpponent = computed(() => {
-  if (trainingSession.isEditMode.value || repertoireStore.currentLine.length === 0) return false
+function cancelOpponentMove(): void {
+  if (!canCancelOpponent.value) return
+  opponentEngine.clearAll()
+  isThinking.value = false
+  // The pending response has not been played yet, so simply leave the board
+  // at the player's move and let a fresh exact response be requested.
+  scheduleExpectedReply()
+  emit('showToast', 'Opponent response canceled.', 'info')
+}
 
-  const isPlayerTurn = chessGame.currentTurn.value === trainingSession.currentColor.value
-  return isPlayerTurn && repertoireStore.currentLine.length > 0
+function switchColor(orientation?: 'white' | 'black'): void {
+  opponentEngine.clearAll()
+  isThinking.value = false
+  const color = orientation ?? (trainingSession.currentColor.value === 'white' ? 'black' : 'white')
+  startStoreSession(color)
+  trainingSession.setTrainingLine(null)
+  trainingSession.setMode('replay')
+  replayLineState.value = completeLine([])
+  replayIndexState.value = 0
+  setDisplayedPath([])
+}
+
+function requestNewWhiteMove(): void {
+  const line = randomCompleteLine()
+  if (line.length && trainingSession.currentColor.value === 'black') {
+    startTrainingLine(line)
+  } else {
+    opponentEngine.clearAll()
+    trainingSession.requestNewWhiteMove()
+    isThinking.value = false
+    boardConfig.updatePosition()
+  }
+}
+
+watch(
+  () => repertoireStore.sessionId,
+  (sessionId) => {
+    if (ignoredSessionIds.delete(sessionId)) return
+    opponentEngine.clearAll()
+    isThinking.value = false
+
+    // Repertoire navigation changes the store to replay. A color/session
+    // change during training starts a fresh line for the newly selected color.
+    if (mode.value === 'replay') {
+      syncReplayFromPath([...repertoireStore.gameHistory])
+      return
+    }
+    if (mode.value === 'train') {
+      const line = randomCompleteLine()
+      trainingSession.setTrainingLine(line)
+      replayLineState.value = [...line]
+      replayIndexState.value = 0
+      chessGame.reset()
+      boardConfig.updatePosition()
+      scheduleExpectedReply()
+      return
+    }
+    trainingSession.setTrainingLine(null)
+    chessGame.reset()
+    boardConfig.updatePosition()
+  },
+)
+
+watch(
+  () => trainingSession.mode.value,
+  (nextMode) => {
+    boardConfig.setReadOnly(nextMode === 'replay')
+    boardConfig.updatePosition()
+  },
+)
+
+onMounted(async () => {
+  isMounted.value = true
+  if (typeof ResizeObserver !== 'undefined' && boardFrame.value) {
+    boardResizeObserver = new ResizeObserver(() => boardConfig.redraw())
+    boardResizeObserver.observe(boardFrame.value)
+  }
+  await repertoireStore.loadRepertoire()
+  boardConfig.initializeOrientation(trainingSession.currentColor.value)
+  if (mode.value === 'replay') syncReplayFromPath(repertoireStore.gameHistory)
+  else boardConfig.updatePosition()
 })
 
-const canRollback = computed(() => {
-  return repertoireStore.currentLine.length > 0
+onBeforeUnmount(() => {
+  isMounted.value = false
+  boardResizeObserver?.disconnect()
+  boardResizeObserver = null
+  if (redrawTimer) clearTimeout(redrawTimer)
+  opponentEngine.clearAll()
 })
 
-const canRequestNewWhiteMove = computed(() => {
-  return (
-    trainingSession.currentColor.value === 'black' && repertoireStore.currentLine.length <= 1
-  )
-})
-
-// Expose functions for external control
 defineExpose({
+  mode,
+  setMode,
   newSession,
-  switchColor,
+  trainLine,
+  replayLine,
+  replayIndex,
+  seekReplay,
+  firstReplay,
+  previousReplay,
+  nextReplay,
+  lastReplay,
+  first: firstReplay,
+  previous: previousReplay,
+  next: nextReplay,
+  last: lastReplay,
+  hint,
+  statusText,
+  isLineCompleted,
+  isThinking,
   rollback,
+  canRollback,
+  currentColor: trainingSession.currentColor,
+  currentTurn,
+  isEditMode: trainingSession.isEditMode,
+  switchColor,
   cancelOpponentMove,
-  toggleEditMode,
+  toggleEditMode: () => setMode(mode.value === 'edit' ? 'train' : 'edit'),
   requestNewWhiteMove,
   canCancelOpponent,
-  canRollback,
-  canRequestNewWhiteMove,
-  isEditMode: trainingSession.isEditMode,
+  canRequestNewWhiteMove: computed(
+    () => trainingSession.currentColor.value === 'black' && repertoireStore.currentLine.length <= 1,
+  ),
 })
 </script>
 
 <style scoped>
 .chess-board-container {
+  --board-accent: var(--accent, #2563eb);
+  width: min(100%, 72vh, 680px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  padding: 20px;
-  max-width: 100%;
-  max-height: 100vh;
-  overflow-y: hidden;
+  gap: 0.7rem;
+  padding: clamp(0.5rem, 2vw, 1.25rem);
+  box-sizing: border-box;
+}
+
+.board-frame {
   width: 100%;
+  aspect-ratio: 1;
+  border-radius: 0.45rem;
+  overflow: hidden;
+  outline: 1px solid color-mix(in srgb, var(--board-accent) 22%, transparent);
+}
+
+.board-frame :deep(.chess-board),
+.board-frame :deep(.cg-wrap) {
+  width: 100%;
+  height: 100%;
+}
+
+/* vue3-chessboard's landscape breakpoint gives `.main-wrap` a 90vh width;
+   the board is already sized by this responsive frame, so that rule must not
+   escape the frame on desktop. */
+.board-frame :deep(.main-wrap) {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: 0;
+}
+
+.board-status {
+  margin: 0;
+  color: var(--board-accent);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+@media (max-width: 700px) {
+  .chess-board-container {
+    width: min(100%, 94vw);
+  }
 }
 </style>

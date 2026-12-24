@@ -25,17 +25,17 @@ describe('useOpponentEngine', () => {
       chessGame,
       repertoireStore,
       (move) => onMoveCalled.push(move),
-      () => onNoMovesAvailableCalled++
+      () => onNoMovesAvailableCalled++,
     )
 
     // Set up basic repertoire
     repertoireStore.repertoire.white = {
       e4: {
         e5: {
-          Nf3: {}
+          Nf3: {},
         },
-        c5: {}
-      }
+        c5: {},
+      },
     }
     repertoireStore.currentColor = 'white'
     repertoireStore.currentLine = []
@@ -90,9 +90,9 @@ describe('useOpponentEngine', () => {
     })
 
     it('should handle multiple scheduled moves', () => {
-      opponentEngine.schedule(100)
-      opponentEngine.schedule(200)
-      opponentEngine.schedule(300)
+      opponentEngine.schedule(100, 'e4')
+      opponentEngine.schedule(200, 'e5')
+      opponentEngine.schedule(300, 'Nf3')
 
       vi.advanceTimersByTime(100)
       expect(onMoveCalled).toHaveLength(1)
@@ -346,7 +346,7 @@ describe('useOpponentEngine', () => {
         },
         () => {
           callOrder.push('onNoMovesAvailable')
-        }
+        },
       )
 
       opponentEngine.schedule(100)
@@ -364,7 +364,7 @@ describe('useOpponentEngine', () => {
         () => {
           throw new Error('Callback error')
         },
-        () => {}
+        () => {},
       )
 
       // Should not throw

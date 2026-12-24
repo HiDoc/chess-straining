@@ -1,19 +1,27 @@
 <template>
   <Teleport to="body">
-    <div class="toast-container">
-      <Transition v-for="toast in toasts" :key="toast.id" name="toast" appear>
-        <div :class="['toast', `toast-${toast.type}`]" @click="removeToast(toast.id)">
-          <div class="toast-content">
-            <div class="toast-icon">
-              <span v-if="toast.type === 'success'">✅</span>
-              <span v-else-if="toast.type === 'error'">❌</span>
-              <span v-else-if="toast.type === 'info'">ℹ️</span>
-            </div>
-            <div class="toast-message">{{ toast.message }}</div>
-          </div>
-          <button class="toast-close" @click.stop="removeToast(toast.id)">×</button>
+    <div class="toast-container" aria-live="polite" aria-atomic="false">
+      <TransitionGroup name="toast">
+        <div
+          v-for="toast in toasts"
+          :key="toast.id"
+          :class="['toast', `toast-${toast.type}`]"
+          :role="toast.type === 'error' ? 'alert' : 'status'"
+        >
+          <span class="toast-icon" aria-hidden="true">{{
+            toast.type === 'success' ? '✓' : toast.type === 'error' ? '!' : 'i'
+          }}</span>
+          <span class="toast-message">{{ toast.message }}</span>
+          <button
+            class="toast-close"
+            type="button"
+            aria-label="Dismiss notification"
+            @click="removeToast(toast.id)"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
-      </Transition>
+      </TransitionGroup>
     </div>
   </Teleport>
 </template>
@@ -25,163 +33,116 @@ export interface Toast {
   id: number
   message: string
   type: 'success' | 'error' | 'info'
-  duration?: number
 }
 
 const toasts = ref<Toast[]>([])
 let toastId = 0
 
-function addToast(message: string, type: 'success' | 'error' | 'info', duration = 5000) {
-  const toast: Toast = {
-    id: ++toastId,
-    message,
-    type,
-    duration,
-  }
-
-  toasts.value.push(toast)
-
-  // Auto-remove toast after duration
-  setTimeout(() => {
-    removeToast(toast.id)
-  }, duration)
+function addToast(message: string, type: Toast['type'], duration = 5000) {
+  const toast: Toast = { id: ++toastId, message, type }
+  toasts.value = [...toasts.value, toast].slice(-3)
+  window.setTimeout(() => removeToast(toast.id), duration)
 }
 
 function removeToast(id: number) {
   const index = toasts.value.findIndex((toast) => toast.id === id)
-  if (index > -1) {
-    toasts.value.splice(index, 1)
-  }
+  if (index !== -1) toasts.value.splice(index, 1)
 }
 
-// Expose the addToast function for external use
-defineExpose({
-  addToast,
-})
+defineExpose({ addToast })
 </script>
 
 <style scoped>
 .toast-container {
   position: fixed;
-  top: 20px;
-  right: 20px;
+  right: var(--space-4);
+  bottom: var(--space-4);
   z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  width: min(calc(100% - 2rem), 24rem);
+  gap: var(--space-2);
   pointer-events: none;
 }
 
 .toast {
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  min-width: 300px;
-  max-width: 400px;
-  pointer-events: auto;
-  cursor: pointer;
-  transition:
-    transform 0.2s,
-    opacity 0.2s;
-}
-
-.toast:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+  gap: var(--space-3);
+  padding: 0.72rem 0.75rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
 }
 
 .toast-success {
-  border-left: 4px solid #28a745;
+  border-color: color-mix(in srgb, var(--success) 42%, var(--border));
 }
-
 .toast-error {
-  border-left: 4px solid #dc3545;
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
 }
-
 .toast-info {
-  border-left: 4px solid #17a2b8;
-}
-
-.toast-content {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
 }
 
 .toast-icon {
-  font-size: 18px;
-  flex-shrink: 0;
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-radius: 50%;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.toast-success .toast-icon {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.toast-error .toast-icon {
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .toast-message {
-  color: #333;
-  font-weight: 500;
-  line-height: 1.4;
+  flex: 1;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .toast-close {
-  background: none;
-  border: none;
-  color: #666;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  background: transparent;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 18px;
-  font-weight: bold;
-  padding: 0;
-  margin-left: 10px;
-  width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  transition: background-color 0.2s;
+  font-size: 1.05rem;
+  pointer-events: auto;
 }
 
 .toast-close:hover {
-  background-color: #f0f0f0;
+  color: var(--text);
+  background: var(--surface-muted);
 }
 
-/* Animation styles */
-.toast-enter-active {
-  transition: all 0.3s ease-out;
-}
-
+.toast-enter-active,
 .toast-leave-active {
-  transition: all 0.3s ease-in;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
 }
-
-.toast-enter-from {
-  transform: translateX(100%);
-  opacity: 0;
-}
-
+.toast-enter-from,
 .toast-leave-to {
-  transform: translateX(100%);
   opacity: 0;
-}
-
-/* Dark mode styles */
-@media (prefers-color-scheme: dark) {
-  .toast {
-    background: #2d3748;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-  }
-
-  .toast-message {
-    color: #e2e8f0;
-  }
-
-  .toast-close {
-    color: #a0aec0;
-  }
-
-  .toast-close:hover {
-    background-color: #4a5568;
-  }
+  transform: translateY(0.4rem);
 }
 </style>
