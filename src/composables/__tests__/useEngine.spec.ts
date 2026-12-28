@@ -22,10 +22,12 @@ class FakeWorker {
 describe('useEngine', () => {
   let scope: EffectScope
   const fen = ref<string | null>(null)
+  const settings = ref({ thinkingMs: 500, moves: 1 })
 
   beforeEach(() => {
     FakeWorker.all = []
     fen.value = null
+    settings.value = { thinkingMs: 500, moves: 1 }
     vi.stubGlobal('Worker', FakeWorker)
     scope = effectScope()
   })
@@ -36,7 +38,7 @@ describe('useEngine', () => {
   })
 
   async function startOn(position: string) {
-    const engine = scope.run(() => useEngine(fen))
+    const engine = scope.run(() => useEngine(fen, settings))
     if (!engine) throw new Error('The scope is not active')
     fen.value = position
     await nextTick()
@@ -44,29 +46,30 @@ describe('useEngine', () => {
   }
 
   it('loads nothing until it has a position', () => {
-    scope.run(() => useEngine(fen))
+    scope.run(() => useEngine(fen, settings))
     expect(FakeWorker.all).toHaveLength(0)
   })
 
   it('gives the score and the best move', async () => {
     const { advice, worker } = await startOn(WHITE_TO_MOVE)
     expect(worker.postMessage.mock.calls.flat()).toEqual([
+      'setoption name MultiPV value 1',
       `position fen ${WHITE_TO_MOVE}`,
       'go movetime 500',
     ])
     worker.say('info depth 9 score cp 33 nodes 10 pv g1f3', 'bestmove g1f3 ponder d7d5')
-    expect(advice.value).toEqual({ score: '+0.33', move: 'Nf3' })
+    expect(advice.value).toEqual([{ score: '+0.33', move: 'Nf3' }])
   })
 
   it("scores from White's side when Black is to move", async () => {
     const { advice, worker } = await startOn(BLACK_TO_MOVE)
     worker.say('info depth 9 score cp 40 pv e7e5', 'bestmove e7e5')
-    expect(advice.value).toEqual({ score: '-0.40', move: 'e5' })
+    expect(advice.value).toEqual([{ score: '-0.40', move: 'e5' }])
 
     fen.value = WHITE_TO_MOVE
     await nextTick()
     worker.say('info depth 9 score mate -3 pv g1f3', 'bestmove g1f3')
-    expect(advice.value?.score).toBe('#-3')
+    expect(advice.value?.[0].score).toBe('#-3')
   })
 
   it('ignores scores that are only a bound', async () => {
@@ -76,7 +79,7 @@ describe('useEngine', () => {
       'info depth 10 score cp 90 lowerbound nodes 20 pv g1f3',
       'bestmove g1f3',
     )
-    expect(advice.value?.score).toBe('+0.33')
+    expect(advice.value?.[0].score).toBe('+0.33')
   })
 
   it('drops the answer to a position that was left', async () => {
@@ -85,18 +88,60 @@ describe('useEngine', () => {
     await nextTick()
     expect(worker.postMessage).toHaveBeenLastCalledWith('stop')
 
-    worker.say('bestmove g1f3')
+    worker.say('info depth 3 score cp 10 pv g1f3', 'bestmove g1f3')
     expect(advice.value).toBe(null)
     expect(worker.postMessage).toHaveBeenCalledWith(`position fen ${BLACK_TO_MOVE}`)
 
     worker.say('info depth 9 score cp -20 pv c7c5', 'bestmove c7c5')
-    expect(advice.value).toEqual({ score: '+0.20', move: 'c5' })
+    expect(advice.value).toEqual([{ score: '+0.20', move: 'c5' }])
+  })
+
+  it('ranks several moves, and searches again when a setting changes', async () => {
+    const { advice, worker } = await startOn(WHITE_TO_MOVE)
+    worker.say('info depth 9 multipv 1 score cp 33 pv g1f3', 'bestmove g1f3')
+
+    settings.value.moves = 2
+    settings.value.thinkingMs = 1000
+    await nextTick()
+    expect(worker.postMessage.mock.calls.slice(-3).flat()).toEqual([
+      'setoption name MultiPV value 2',
+      `position fen ${WHITE_TO_MOVE}`,
+      'go movetime 1000',
+    ])
+    worker.say(
+      'info depth 8 multipv 1 score cp 20 pv d2d4',
+      'info depth 9 multipv 1 score cp 35 pv e2e4',
+      'info depth 9 multipv 2 score cp 30 pv g1f3',
+      'bestmove e2e4',
+    )
+    expect(advice.value).toEqual([
+      { score: '+0.35', move: 'e4' },
+      { score: '+0.30', move: 'Nf3' },
+    ])
+  })
+
+  it('keeps the last finished ranking when the search is cut short', async () => {
+    settings.value.moves = 2
+    const { advice, worker } = await startOn(WHITE_TO_MOVE)
+    worker.say(
+      'info depth 22 multipv 1 score cp 37 pv e2e4',
+      'info depth 22 multipv 2 score cp 31 pv g1f3',
+      'info depth 23 multipv 1 score cp 25 pv g1f3',
+      'info depth 23 multipv 2 score cp 21 upperbound pv e2e4',
+      'info depth 23 multipv 1 score cp 25 pv g1f3',
+      'info depth 22 multipv 2 score cp 37 pv e2e4',
+      'bestmove g1f3',
+    )
+    expect(advice.value).toEqual([
+      { score: '+0.37', move: 'e4' },
+      { score: '+0.31', move: 'Nf3' },
+    ])
   })
 
   it('has no move to suggest in a finished game', async () => {
     const { advice, worker } = await startOn('7k/6Q1/6K1/8/8/8/8/8 b - - 0 1')
     worker.say('info depth 0 score mate 0', 'bestmove (none)')
-    expect(advice.value?.move).toBe(null)
+    expect(advice.value).toEqual([])
   })
 
   it('frees the engine when it is switched off, and starts a new one after', async () => {

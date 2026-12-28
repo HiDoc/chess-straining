@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import AppHeader from '../components/AppHeader.vue'
 import ChessBoard from '../components/ChessBoard.vue'
 import ControlsPanel from '../components/ControlsPanel.vue'
 import RepertoirePanel from '../components/RepertoirePanel.vue'
@@ -79,10 +80,14 @@ const openingTitle = computed(() => {
   return store.lineNames[path.join(' ')] || 'Your repertoire'
 })
 
-const openingDescription = computed(() => {
-  if (mode.value === 'replay') return 'Replay the saved moves and notice the shape of the position.'
-  if (mode.value === 'edit') return 'Build this line one move at a time.'
-  return 'Play the moves you have prepared from memory.'
+const replaySteps = computed(() => {
+  const [index, length] = [replayIndex.value, replayLength.value]
+  return [
+    { label: 'First move', icon: '|‹', to: 0, disabled: length === 0 },
+    { label: 'Previous move', icon: '‹', to: index - 1, disabled: index <= 0 },
+    { label: 'Next move', icon: '›', to: index + 1, disabled: index >= length },
+    { label: 'Last move', icon: '›|', to: length, disabled: length === 0 },
+  ]
 })
 
 function moveNotation(move: string, index: number) {
@@ -140,51 +145,17 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 
 <template>
   <div class="practice-shell">
-    <header class="app-header">
-      <div class="brand-lockup">
-        <div class="brand-mark" aria-hidden="true">O</div>
-        <div>
-          <p class="brand-name">Opening practice</p>
-          <p class="brand-subtitle">Build recall through repetition</p>
-        </div>
-      </div>
-      <nav class="mode-selector" aria-label="Practice mode">
-        <span class="mode-label">Mode</span>
-        <div class="mode-options">
-          <button
-            v-for="item in [
-              ['replay', 'Replay'],
-              ['train', 'Train'],
-              ['edit', 'Edit'],
-            ] as const"
-            :key="item[0]"
-            class="mode-option"
-            :class="{ selected: mode === item[0] }"
-            type="button"
-            :aria-pressed="mode === item[0]"
-            @click="handleModeChange(item[0])"
-          >
-            {{ item[1] }}
-          </button>
-        </div>
-      </nav>
-    </header>
+    <AppHeader
+      :mode="mode"
+      :title="openingTitle"
+      :current-color="currentColor"
+      @change-mode="handleModeChange"
+    />
 
     <main class="app-layout">
       <aside class="repertoire-slot" aria-label="Repertoire"><RepertoirePanel /></aside>
 
       <section class="board-region" aria-labelledby="opening-title">
-        <div class="board-heading">
-          <div>
-            <h1 id="opening-title">{{ openingTitle }}</h1>
-            <p class="opening-description">{{ openingDescription }}</p>
-          </div>
-          <div class="player-badge" :class="currentColor">
-            <span class="player-dot" aria-hidden="true"></span>
-            {{ currentColor === 'white' ? 'Playing as White' : 'Playing as Black' }}
-          </div>
-        </div>
-
         <div class="board-stage">
           <ChessBoard ref="boardRef" class="board-card" @show-toast="showToast" />
           <div v-if="store.loading" class="board-state board-overlay" role="status">
@@ -217,41 +188,19 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 
         <div class="replay-tools">
           <div class="replay-toolbar" aria-label="Move navigation">
-            <button
-              type="button"
-              aria-label="First move"
-              :disabled="mode !== 'replay' || replayLength === 0"
-              @click="handleSeek(0)"
-            >
-              |‹
-            </button>
-            <button
-              type="button"
-              aria-label="Previous move"
-              :disabled="mode !== 'replay' || replayIndex <= 0"
-              @click="handleSeek(replayIndex - 1)"
-            >
-              ‹
-            </button>
-            <span class="replay-position">{{
-              mode === 'replay' && replayLength ? `${replayIndex} / ${replayLength}` : 'Training'
-            }}</span>
-            <button
-              type="button"
-              aria-label="Next move"
-              :disabled="mode !== 'replay' || replayIndex >= replayLength"
-              @click="handleSeek(replayIndex + 1)"
-            >
-              ›
-            </button>
-            <button
-              type="button"
-              aria-label="Last move"
-              :disabled="mode !== 'replay' || replayLength === 0"
-              @click="handleSeek(replayLength)"
-            >
-              ›|
-            </button>
+            <template v-for="step in replaySteps" :key="step.label">
+              <span v-if="step.label === 'Next move'" class="replay-position">{{
+                mode === 'replay' && replayLength ? `${replayIndex} / ${replayLength}` : 'Training'
+              }}</span>
+              <button
+                type="button"
+                :aria-label="step.label"
+                :disabled="mode !== 'replay' || step.disabled"
+                @click="handleSeek(step.to)"
+              >
+                {{ step.icon }}
+              </button>
+            </template>
           </div>
           <p class="keyboard-hint">Use <kbd>←</kbd> <kbd>→</kbd> to step through the line</p>
         </div>
@@ -297,95 +246,23 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 
 <style scoped>
 .practice-shell {
+  --header-height: 4.6rem;
   min-height: 100vh;
   background: var(--bg);
 }
-.app-header {
-  display: flex;
-  min-height: 4.6rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-  padding: 0 var(--space-6);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-.brand-lockup,
-.mode-selector,
-.mode-options,
-.player-badge,
 .replay-toolbar {
   display: flex;
   align-items: center;
 }
-.brand-lockup {
-  gap: var(--space-3);
-}
-.brand-mark {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  color: var(--on-accent);
-  background: var(--accent);
-  border-radius: var(--radius-sm);
-  font-weight: 800;
-}
-.brand-name,
-.brand-subtitle,
-.opening-description,
 .keyboard-hint,
 .line-placeholder {
   margin: 0;
-}
-.brand-name {
-  color: var(--text);
-  font-size: 0.9rem;
-  font-weight: 750;
-}
-.brand-subtitle,
-.opening-description,
-.keyboard-hint,
-.line-placeholder {
   color: var(--text-muted);
   font-size: 0.78rem;
-}
-.mode-selector {
-  gap: var(--space-3);
-}
-.mode-label {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-.mode-options {
-  gap: 0.15rem;
-  padding: 0.2rem;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.mode-option {
-  min-width: 4.2rem;
-  padding: 0.4rem 0.66rem;
-  color: var(--text-muted);
-  background: transparent;
-  border-radius: 0.3rem;
-  cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 680;
-}
-.mode-option:hover,
-.mode-option.selected {
-  color: var(--accent-strong);
-}
-.mode-option.selected {
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
 }
 .app-layout {
   display: grid;
-  min-height: calc(100vh - 4.6rem);
+  min-height: calc(100vh - var(--header-height));
   grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr) minmax(15rem, 18rem);
 }
 .repertoire-slot,
@@ -408,58 +285,17 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   min-height: 0;
   flex-direction: column;
   align-items: center;
-  padding: clamp(var(--space-5), 3vw, var(--space-8));
+  padding: var(--space-4);
   overflow: auto;
   background: var(--bg);
 }
-.board-heading,
 .board-stage,
 .replay-tools,
 .move-list,
 .line-placeholder {
-  width: min(100%, 42rem);
-}
-.board-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-h1 {
-  margin: 0;
-  color: var(--text);
-  font-size: clamp(1.35rem, 2vw, 1.8rem);
-  font-weight: 760;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
-}
-.opening-description {
-  margin-top: var(--space-2);
-}
-.player-badge {
-  flex: 0 0 auto;
-  gap: var(--space-2);
-  padding: 0.42rem 0.62rem;
-  color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 680;
-}
-.player-dot {
-  width: 0.46rem;
-  height: 0.46rem;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-.player-badge.white .player-dot {
-  background: #fff;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 20%);
-}
-.player-badge.black .player-dot {
-  background: #1b2431;
+  /* As large as the window allows with the replay buttons still in view: 11rem is what surrounds
+     the board below the header. */
+  width: min(100%, 42rem, max(18rem, 100dvh - var(--header-height) - 11rem));
 }
 .board-stage {
   position: relative;
@@ -470,7 +306,7 @@ h1 {
   display: flex;
   width: 100%;
   justify-content: center;
-  padding: var(--space-4);
+  padding: var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -540,7 +376,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-4) 0 var(--space-3);
+  padding: var(--space-3) 0;
 }
 .replay-toolbar {
   gap: 0.2rem;
@@ -609,6 +445,19 @@ kbd {
     transform: rotate(360deg);
   }
 }
+/* Beside each other, the three columns scroll on their own, so the board stays in place. */
+@media (min-width: 1081px) {
+  .practice-shell {
+    display: flex;
+    height: 100dvh;
+    flex-direction: column;
+  }
+  .app-layout {
+    min-height: 0;
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
 @media (max-width: 1080px) {
   .app-layout {
     grid-template-columns: minmax(13rem, 15.5rem) minmax(0, 1fr);
@@ -619,25 +468,6 @@ kbd {
   }
 }
 @media (max-width: 760px) {
-  .app-header {
-    min-height: auto;
-    align-items: flex-start;
-    flex-direction: column;
-    padding: var(--space-4);
-  }
-  .mode-selector {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-  .mode-options {
-    flex: 1;
-  }
-  .mode-option {
-    min-width: 0;
-    flex: 1;
-    padding-inline: 0.3rem;
-  }
   .app-layout {
     display: flex;
     flex-direction: column;
@@ -654,12 +484,6 @@ kbd {
     min-height: 15rem;
     border-top: 1px solid var(--border);
     border-right: 0;
-  }
-  .board-heading {
-    flex-direction: column;
-  }
-  .player-badge {
-    align-self: flex-start;
   }
   .replay-tools {
     align-items: flex-start;

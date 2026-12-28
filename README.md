@@ -14,7 +14,7 @@ Repertoire changes are saved in the browser under the `chess-repertoire` local-s
 
 ### Engine advice
 
-In Replay and Edit, the **Stockfish advice** switch shows a score from White's side and the best move for the position. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
+In Replay and Edit, the **Stockfish advice** switch shows the best move for the position and its score from White's side. The cog beside it sets the thinking time (0.2 to 3 seconds) and how many moves are suggested (1 to 3); both are remembered. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
 
 It runs [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2, the lite single-threaded build, from `public/engine/`. Stockfish is licensed under the GPL-3.0 (`public/engine/COPYING.txt`), which applies if you distribute the app.
 

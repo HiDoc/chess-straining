@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { Chess } from 'chess.js'
-import { useEngine } from '../composables/useEngine'
-import { useRepertoireStore } from '../stores/repertoire'
+import { onMounted, ref, watch } from 'vue'
+import EnginePanel from './EnginePanel.vue'
+import SwitchHeading from './SwitchHeading.vue'
 
 type PracticeMode = 'replay' | 'train' | 'edit'
 interface Props {
@@ -16,7 +15,7 @@ interface Props {
   replayIndex: number
   replayLength: number
 }
-const props = defineProps<Props>()
+defineProps<Props>()
 const emit = defineEmits<{
   'new-session': []
   'train-line': []
@@ -25,24 +24,6 @@ const emit = defineEmits<{
   rollback: []
 }>()
 const isDarkMode = ref(false)
-const store = useRepertoireStore()
-const isEngineOn = ref(false)
-
-/** The position to advise on: none in training, where it would give the answer away. */
-const engineFen = computed(() => {
-  if (!isEngineOn.value || props.mode === 'train') return null
-  const game = new Chess()
-  for (const move of store.currentLine) game.move(move)
-  return game.fen()
-})
-const { advice, failed } = useEngine(engineFen)
-const adviceText = computed(() => {
-  if (failed.value) return 'The engine could not start.'
-  if (!advice.value) return 'Thinking…'
-  const { score, move } = advice.value
-  return move ? `${score} · best move ${move}` : 'No legal move in this position.'
-})
-
 function applyTheme() {
   document.documentElement.classList.toggle('dark-mode', isDarkMode.value)
   try {
@@ -60,6 +41,7 @@ onMounted(() => {
   }
   applyTheme()
 })
+watch(isDarkMode, applyTheme)
 </script>
 
 <template>
@@ -161,29 +143,15 @@ onMounted(() => {
         </dl>
       </section>
 
-      <section v-if="mode !== 'train'" class="control-section" aria-labelledby="engine-title">
-        <h3 id="engine-title">Engine</h3>
-        <label class="theme-toggle">
-          <input v-model="isEngineOn" type="checkbox" role="switch" :aria-checked="isEngineOn" />
-          <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
-          <span>Stockfish advice</span>
-        </label>
-        <p v-if="isEngineOn" class="status-message" role="status">{{ adviceText }}</p>
-      </section>
+      <EnginePanel class="control-section" />
 
       <section class="control-section appearance-section" aria-labelledby="appearance-title">
-        <h3 id="appearance-title">Appearance</h3>
-        <label class="theme-toggle">
-          <input
-            v-model="isDarkMode"
-            type="checkbox"
-            role="switch"
-            :aria-checked="isDarkMode"
-            @change="applyTheme"
-          />
-          <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
-          <span>Dark theme</span>
-        </label>
+        <SwitchHeading
+          v-model="isDarkMode"
+          title-id="appearance-title"
+          title="Appearance"
+          label="Dark theme"
+        />
       </section>
     </div>
   </aside>
@@ -327,57 +295,6 @@ dd {
   font-size: 0.8rem;
   font-weight: 700;
   text-align: right;
-}
-.theme-toggle {
-  position: relative;
-  display: inline-flex;
-  min-height: 2rem;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 0.82rem;
-}
-.theme-toggle input {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  width: 2.35rem;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.toggle-track {
-  display: flex;
-  width: 2.35rem;
-  height: 1.35rem;
-  align-items: center;
-  padding: 0.18rem;
-  border-radius: 999px;
-  background: var(--border);
-  pointer-events: none;
-  transition: background-color 150ms ease;
-}
-.toggle-thumb {
-  width: 0.98rem;
-  height: 0.98rem;
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  transition: transform 150ms ease;
-}
-.theme-toggle input:checked + .toggle-track {
-  background: var(--accent);
-}
-.theme-toggle input:checked + .toggle-track .toggle-thumb {
-  transform: translateX(1rem);
-}
-.theme-toggle input:focus-visible + .toggle-track {
-  outline: 3px solid var(--accent);
-  outline-offset: 1px;
 }
 @keyframes pulse {
   70% {

@@ -42,7 +42,7 @@ const DEVICES = [
 const SCREENS = {
   replay: ['Last move'],
   train: ['Train'],
-  edit: ['Edit', 'Stockfish advice'],
+  edit: ['Edit', 'Stockfish advice', 'Engine settings'],
   'add dialog': ['Add response to e4'],
   'delete dialog': ['Delete e4'],
 }
@@ -122,7 +122,7 @@ async function openBrowser() {
 }
 
 function press(label) {
-  const target = [...document.querySelectorAll('button, label')].find(
+  const target = [...document.querySelectorAll('button, input')].find(
     (item) => item.getAttribute('aria-label') === label || item.textContent.trim() === label,
   )
   if (!target) throw new Error(`The audit found no button "${label}"`)

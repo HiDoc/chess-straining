@@ -1,17 +1,15 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import { Chess } from 'chess.js'
+import type { EngineSettings } from './engineSettings'
 
 const ENGINE_FILE = 'engine/stockfish-19-lite-single.js'
-/** Short enough for a slow computer, where it still reaches about depth 14. */
-const THINKING_MS = 500
 /** An engine that cannot load its files stays silent, so silence this long counts as a failure. */
 const START_LIMIT_MS = 30_000
 
 export interface Advice {
   /** From White's side: pawns such as "+0.33", or moves to mate such as "#-3". */
   score: string
-  /** Null when the side to move has no legal move. */
-  move: string | null
+  move: string
 }
 
 function readScore(info: string, fen: string): string | null {
@@ -23,20 +21,24 @@ function readScore(info: string, fen: string): string | null {
   return `${score > 0 ? '+' : ''}${(score / 100).toFixed(2)}`
 }
 
-function toSan(fen: string, move: string): string | null {
-  if (move === '(none)') return null
+function toSan(fen: string, move: string): string {
   return new Chess(fen).move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] })
     .san
 }
 
-/** Stockfish's advice on a position. It runs, and uses memory, only while `fen` is not null. */
-export function useEngine(fen: Ref<string | null>) {
-  const advice = ref<Advice | null>(null)
+/**
+ * Stockfish's best moves in a position, best first; empty when no move is legal, null until known.
+ * It runs, and uses memory, only while `fen` is not null.
+ */
+export function useEngine(fen: Ref<string | null>, settings: Ref<EngineSettings>) {
+  const advice = ref<Advice[] | null>(null)
   const failed = ref(false)
   let worker: Worker | null = null
   let searching = false
   let outdated = false
-  let score = ''
+  let lines: Advice[] = []
+  let round: Advice[] = []
+  let roundDepth = ''
   let startTimer: ReturnType<typeof setTimeout> | undefined
 
   function stop(): void {
@@ -65,23 +67,44 @@ export function useEngine(fen: Ref<string | null>) {
   function search(): void {
     searching = true
     outdated = false
+    lines = []
+    worker?.postMessage(`setoption name MultiPV value ${settings.value.moves}`)
     worker?.postMessage(`position fen ${fen.value}`)
-    worker?.postMessage(`go movetime ${THINKING_MS}`)
+    worker?.postMessage(`go movetime ${settings.value.thinkingMs}`)
+  }
+
+  /**
+   * The engine ranks its moves again at every depth. Only a finished ranking counts: the last one is
+   * usually cut short, and mixes depths and scores that are only a bound.
+   */
+  function readInfo(info: string, position: string): void {
+    const score = readScore(info, position)
+    const move = info.match(/ pv (\S+)/)?.[1]
+    const depth = info.match(/ depth (\d+)/)?.[1] ?? ''
+    const rank = Number(info.match(/ multipv (\d+)/)?.[1] ?? 1)
+    if (rank === 1) {
+      round = []
+      roundDepth = depth
+    }
+    if (!score || !move || depth !== roundDepth || rank !== round.length + 1) return
+    round = [...round, { score, move: toSan(position, move) }]
+    if (round.length >= lines.length) lines = round
   }
 
   function read(line: string): void {
     if (!fen.value) return
-    if (line.startsWith('info')) score = readScore(line, fen.value) ?? score
+    // An outdated search is about another position, where these moves can be illegal.
+    if (line.startsWith('info') && !outdated) readInfo(line, fen.value)
     if (!line.startsWith('bestmove')) return
-    // Every search ends with one bestmove, also when it was stopped for a newer position.
+    // Every search ends with one bestmove, also when it was stopped for a newer one.
     searching = false
     if (outdated) search()
-    else advice.value = { score, move: toSan(fen.value, line.split(' ')[1]) }
+    else advice.value = lines
   }
 
   watch(
-    fen,
-    (position) => {
+    [fen, settings],
+    ([position]) => {
       advice.value = null
       failed.value = false
       if (!position) return stop()
@@ -90,7 +113,7 @@ export function useEngine(fen: Ref<string | null>) {
       outdated = true
       worker.postMessage('stop')
     },
-    { immediate: true },
+    { immediate: true, deep: true },
   )
   onScopeDispose(stop)
 

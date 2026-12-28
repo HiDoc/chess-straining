@@ -445,15 +445,13 @@ defineExpose({
 <style scoped>
 .chess-board-container {
   --board-accent: var(--accent, #2563eb);
-  width: min(100%, 72vh, 680px);
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
   gap: 0.7rem;
-  padding: clamp(0.5rem, 2vw, 1.25rem);
-  box-sizing: border-box;
 }
 
 .board-frame {
@@ -484,11 +482,5 @@ defineExpose({
   color: var(--board-accent);
   font-size: 0.9rem;
   text-align: center;
-}
-
-@media (max-width: 700px) {
-  .chess-board-container {
-    width: min(100%, 94vw);
-  }
 }
 </style>
