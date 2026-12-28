@@ -1,5 +1,15 @@
 import { getMoveKeys, type RepertoireMove } from '../stores/repertoire'
 
+export function isMoveNode(value: unknown): value is RepertoireMove {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function moveEntries(node: RepertoireMove): [string, RepertoireMove][] {
+  return Object.entries(node).filter(
+    (entry): entry is [string, RepertoireMove] => entry[0] !== 'name' && isMoveNode(entry[1]),
+  )
+}
+
 /** The node a line leads to, or null when one of its moves is not in the repertoire. */
 function nodeAt(root: RepertoireMove, line: string[]): RepertoireMove | null {
   let node = root
@@ -13,6 +23,16 @@ function nodeAt(root: RepertoireMove, line: string[]): RepertoireMove | null {
 
 export function lineExists(root: RepertoireMove, line: string[]): boolean {
   return nodeAt(root, line) !== null
+}
+
+export function startsWith(line: string[], start: string[]): boolean {
+  return start.every((move, index) => move === line[index])
+}
+
+/** The part of a line that is still in the repertoire. */
+export function existingPart(root: RepertoireMove, line: string[]): string[] {
+  const missing = line.findIndex((_, index) => !lineExists(root, line.slice(0, index + 1)))
+  return missing < 0 ? [...line] : line.slice(0, missing)
 }
 
 /** Complete a line by taking the first saved move at every position. */

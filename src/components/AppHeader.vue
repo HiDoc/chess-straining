@@ -8,6 +8,7 @@ const modes = [
   ['replay', 'Replay'],
   ['train', 'Train'],
   ['edit', 'Edit'],
+  ['explore', 'Explore'],
 ] as const
 </script>
 
@@ -170,6 +171,9 @@ h1 {
   }
   h1 {
     text-align: left;
+  }
+  .mode-options {
+    flex-wrap: wrap;
   }
   .mode-option {
     min-width: 0;

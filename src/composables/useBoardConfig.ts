@@ -1,7 +1,14 @@
 import { reactive, ref, type ComputedRef } from 'vue'
+import type { Square } from 'chess.js'
 import type { BoardApi } from 'vue3-chessboard'
 import type { UseChessGame } from './useChessGame'
 import type { TrainingMode } from './useTrainingSession'
+
+/** A circle around a piece, or an arrow when it also has a destination. */
+export interface BoardHint {
+  orig: Square
+  dest?: Square
+}
 
 export function useBoardConfig(
   chessGame: UseChessGame,
@@ -20,7 +27,8 @@ export function useBoardConfig(
       color: 'white' as 'white' | 'black' | 'both',
       showDests: true,
     },
-    drawable: { enabled: false },
+    drawable: { enabled: false, shapes: [] as (BoardHint & { brush: string })[] },
+    lastMove: undefined as [Square, Square] | undefined,
     highlight: { lastMove: true, check: true },
     animation: { enabled: true, duration: 200 },
     addPieceZIndex: true,
@@ -58,13 +66,19 @@ export function useBoardConfig(
     applyConfig()
   }
 
+  function setHint(hint: BoardHint | null): void {
+    config.drawable.shapes = hint ? [{ ...hint, brush: 'green' }] : []
+    applyConfig()
+  }
+
   /** Apply the latest game state, or queue it until board-created fires. */
   function updatePosition(): void {
     const fen = chessGame.currentFen.value
     if (boardApi.value) boardApi.value.setPosition(fen)
     else pendingFen.value = fen
+    config.lastMove = chessGame.lastMoveSquares()
     if (mode) {
-      if (mode.value === 'edit') {
+      if (mode.value === 'edit' || mode.value === 'explore') {
         config.movable.color = 'both'
         config.viewOnly = false
       } else if (mode.value === 'train') {
@@ -98,6 +112,7 @@ export function useBoardConfig(
     redraw,
     setOrientation,
     setReadOnly,
+    setHint,
     updatePosition,
     toggleOrientation,
     initializeOrientation,

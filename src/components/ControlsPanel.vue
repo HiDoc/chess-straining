@@ -1,29 +1,49 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import EnginePanel from './EnginePanel.vue'
 import MasterGamesPanel from './MasterGamesPanel.vue'
 import SwitchHeading from './SwitchHeading.vue'
+import { numberedMoves } from '../composables/notation'
+import { useEngineStore } from '../stores/engine'
+import type { SessionMode } from '../stores/repertoire'
+import { useTrainingDraw } from '../stores/trainingDraw'
 
-type PracticeMode = 'replay' | 'train' | 'edit'
 interface Props {
-  mode: PracticeMode
+  mode: SessionMode
   currentColor: 'white' | 'black'
   statusText: string
   isLineCompleted: boolean
   isThinking: boolean
   canRollback: boolean
+  canCancelOpponent: boolean
+  canAddExplored: boolean
+  /** What the hint button did last. */
+  hintStep: 'none' | 'piece' | 'solution'
   moveCount: number
   replayIndex: number
   replayLength: number
 }
-defineProps<Props>()
+const props = defineProps<Props>()
 const emit = defineEmits<{
   'new-session': []
   'train-line': []
+  'train-whole-repertoire': []
   'return-replay': []
   hint: []
   rollback: []
+  'cancel-opponent-move': []
+  'add-explored': []
+  'return-to-start': []
 }>()
+const engine = useEngineStore()
+const draw = useTrainingDraw()
+const descriptions: Record<SessionMode, string> = {
+  replay: 'Step through a saved line.',
+  train: 'Find the moves in your repertoire.',
+  edit: 'Add moves to your repertoire.',
+  explore: 'Try any move, for either side.',
+}
+const isMidLine = computed(() => props.replayIndex > 0 && props.replayIndex < props.replayLength)
 const isDarkMode = ref(false)
 function applyTheme() {
   document.documentElement.classList.toggle('dark-mode', isDarkMode.value)
@@ -50,13 +70,7 @@ watch(isDarkMode, applyTheme)
     <div class="panel-header">
       <h2 id="controls-title">Practice controls</h2>
       <p class="panel-description">
-        {{
-          mode === 'replay'
-            ? 'Step through a saved line.'
-            : mode === 'train'
-              ? 'Find the moves in your repertoire.'
-              : 'Add moves to your repertoire.'
-        }}
+        {{ descriptions[mode] }}
       </p>
     </div>
     <div class="panel-content">
@@ -70,8 +84,16 @@ watch(isDarkMode, applyTheme)
           ></span>
         </div>
         <p class="status-message" :class="{ completed: isLineCompleted }" role="status">
-          {{ isLineCompleted ? 'Line complete. Keep the pattern fresh.' : statusText }}
+          {{ statusText }}
         </p>
+        <template v-if="mode === 'replay' || mode === 'train'">
+          <p class="draw-count">
+            {{ draw.remaining.length }} of {{ draw.lines.length }} lines left in the draw
+          </p>
+          <p v-if="draw.branch.length" class="draw-branch">
+            Only lines after {{ numberedMoves(draw.branch) }}
+          </p>
+        </template>
         <div class="control-buttons">
           <button
             v-if="mode === 'train' && isLineCompleted"
@@ -81,8 +103,21 @@ watch(isDarkMode, applyTheme)
           >
             Train again
           </button>
-          <button class="control-btn secondary" type="button" @click="emit('new-session')">
+          <button
+            v-if="mode !== 'explore'"
+            class="control-btn secondary"
+            type="button"
+            @click="emit('new-session')"
+          >
             Train a random line
+          </button>
+          <button
+            v-if="draw.branch.length && (mode === 'replay' || mode === 'train')"
+            class="control-btn quiet"
+            type="button"
+            @click="emit('train-whole-repertoire')"
+          >
+            Whole repertoire
           </button>
           <button
             v-if="mode === 'replay'"
@@ -91,7 +126,7 @@ watch(isDarkMode, applyTheme)
             :disabled="replayLength === 0"
             @click="emit('train-line')"
           >
-            Train this line
+            {{ isMidLine ? 'Train from here' : 'Train this line' }}
           </button>
           <button
             v-if="mode === 'train' && isLineCompleted"
@@ -101,19 +136,37 @@ watch(isDarkMode, applyTheme)
           >
             Return to replay
           </button>
+          <template v-if="mode === 'explore'">
+            <button
+              class="control-btn primary"
+              type="button"
+              :disabled="!canAddExplored"
+              @click="emit('add-explored')"
+            >
+              Add this line to the repertoire
+            </button>
+            <button class="control-btn secondary" type="button" @click="emit('return-to-start')">
+              Back to the starting point
+            </button>
+          </template>
         </div>
       </section>
 
-      <section v-if="mode === 'train'" class="control-section" aria-labelledby="move-actions-title">
+      <section
+        v-if="mode !== 'replay'"
+        class="control-section"
+        aria-labelledby="move-actions-title"
+      >
         <h3 id="move-actions-title">Move actions</h3>
         <div class="control-buttons move-actions">
           <button
+            v-if="mode === 'train'"
             class="control-btn quiet"
             type="button"
-            :disabled="isLineCompleted || isThinking"
+            :disabled="isLineCompleted || isThinking || hintStep === 'solution'"
             @click="emit('hint')"
           >
-            Show a hint
+            {{ hintStep === 'none' ? 'Hint' : 'Solution' }}
           </button>
           <button
             class="control-btn quiet"
@@ -122,6 +175,16 @@ watch(isDarkMode, applyTheme)
             @click="emit('rollback')"
           >
             Undo last move
+          </button>
+          <button
+            v-if="mode === 'train'"
+            class="control-btn quiet"
+            type="button"
+            :disabled="!canCancelOpponent"
+            title="The opponent plays another move from the lines left in the draw"
+            @click="emit('cancel-opponent-move')"
+          >
+            Cancel opponent move
           </button>
         </div>
       </section>
@@ -144,6 +207,14 @@ watch(isDarkMode, applyTheme)
         </dl>
       </section>
 
+      <section class="control-section" aria-labelledby="evaluation-title">
+        <SwitchHeading
+          v-model="engine.isBarOn"
+          title-id="evaluation-title"
+          title="Evaluation"
+          label="Evaluation bar"
+        />
+      </section>
       <EnginePanel class="control-section" />
       <MasterGamesPanel class="control-section" />
 
@@ -218,10 +289,18 @@ h3 {
   margin-bottom: var(--space-3);
 }
 .status-message {
-  min-height: 2.55rem;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
   color: var(--text-muted);
   font-size: 0.82rem;
+}
+.draw-count,
+.draw-branch {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.draw-branch {
+  overflow-wrap: anywhere;
 }
 .status-message.completed {
   color: var(--success);

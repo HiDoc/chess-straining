@@ -1,28 +1,24 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 import SwitchHeading from './SwitchHeading.vue'
-import {
-  loadEngineSettings,
-  MOVE_COUNTS,
-  saveEngineSettings,
-  THINKING_TIMES,
-} from '../composables/engineSettings'
-import { useAdviceFen } from '../composables/useAdviceFen'
-import { useEngine } from '../composables/useEngine'
+import { MOVE_COUNTS, THINKING_TIMES } from '../composables/engineSettings'
+import { numberedMoves } from '../composables/notation'
+import { useEngineStore } from '../stores/engine'
 import { useRepertoireStore } from '../stores/repertoire'
 
 const store = useRepertoireStore()
-const isOn = ref(false)
+const engine = useEngineStore()
 const isConfiguring = ref(false)
-const settings = ref(loadEngineSettings())
-watch(settings, saveEngineSettings, { deep: true })
-
-const { advice, failed } = useEngine(useAdviceFen(isOn), settings)
 </script>
 
 <template>
   <section v-if="store.mode !== 'train'" aria-labelledby="engine-title">
-    <SwitchHeading v-model="isOn" title-id="engine-title" title="Engine" label="Stockfish advice">
+    <SwitchHeading
+      v-model="engine.isAdviceOn"
+      title-id="engine-title"
+      title="Engine"
+      label="Stockfish advice"
+    >
       <button
         class="settings-button"
         type="button"
@@ -45,7 +41,7 @@ const { advice, failed } = useEngine(useAdviceFen(isOn), settings)
     <div v-if="isConfiguring" id="engine-settings" class="settings">
       <label>
         Thinking time
-        <select v-model="settings.thinkingMs">
+        <select v-model="engine.settings.thinkingMs">
           <option v-for="time in THINKING_TIMES" :key="time" :value="time">
             {{ time / 1000 }} s
           </option>
@@ -53,19 +49,22 @@ const { advice, failed } = useEngine(useAdviceFen(isOn), settings)
       </label>
       <label>
         Moves suggested
-        <select v-model="settings.moves">
+        <select v-model="engine.settings.moves">
           <option v-for="count in MOVE_COUNTS" :key="count" :value="count">{{ count }}</option>
         </select>
       </label>
     </div>
 
-    <div v-if="isOn" class="advice" role="status">
-      <p v-if="failed">The engine could not start.</p>
-      <p v-else-if="!advice">Thinking…</p>
-      <p v-else-if="!advice.length">No legal move in this position.</p>
+    <div v-if="engine.isAdviceOn" class="advice" role="status">
+      <p v-if="engine.failed">The engine could not start.</p>
+      <p v-else-if="!engine.advice">Thinking…</p>
+      <p v-else-if="!engine.advice.length">No legal move in this position.</p>
       <ol v-else>
-        <li v-for="{ move, score } in advice" :key="move">
-          <strong>{{ move }}</strong> <span>{{ score }}</span>
+        <li v-for="{ line, score } in engine.advice" :key="line[0]">
+          <strong>{{ line[0] }}</strong> <span>{{ score }}</span>
+          <p v-if="line.length > 1" class="continuation">
+            {{ numberedMoves(line, store.currentLine.length) }}
+          </p>
         </li>
       </ol>
     </div>
@@ -107,9 +106,10 @@ const { advice, failed } = useEngine(useAdviceFen(isOn), settings)
 .settings label,
 li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
 }
 .settings label {
   color: var(--text);
@@ -140,5 +140,8 @@ ol {
 }
 strong {
   color: var(--text);
+}
+.continuation {
+  width: 100%;
 }
 </style>

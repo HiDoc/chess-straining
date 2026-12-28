@@ -132,16 +132,4 @@ describe('useTrainingSession', () => {
     expect(store.currentLine).toEqual([])
     expect(game.currentTurn.value).toBe('white')
   })
-
-  it('clears game and store history when requesting a new white move', () => {
-    store.currentLine = ['e4', 'e5']
-    store.gameHistory = ['e4', 'e5']
-    game.rebuildFromHistory(['e4', 'e5'])
-
-    session.requestNewWhiteMove()
-
-    expect(store.currentLine).toEqual([])
-    expect(store.gameHistory).toEqual([])
-    expect(game.currentTurn.value).toBe('white')
-  })
 })

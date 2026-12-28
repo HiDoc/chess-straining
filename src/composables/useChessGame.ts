@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import { Chess } from 'chess.js'
-import type { Move } from 'chess.js'
+import type { Move, Square } from 'chess.js'
 
 /**
  * Chess Game Composable
@@ -22,7 +22,7 @@ export function useChessGame() {
   const currentFen = computed(() => game.value.fen())
 
   const currentTurn = computed<'white' | 'black'>(() =>
-    game.value.turn() === 'w' ? 'white' : 'black'
+    game.value.turn() === 'w' ? 'white' : 'black',
   )
 
   /**
@@ -108,6 +108,12 @@ export function useChessGame() {
     return game.value.isGameOver()
   }
 
+  /** The squares of the last move, or undefined at the start. */
+  function lastMoveSquares(): [Square, Square] | undefined {
+    const move = game.value.history({ verbose: true }).pop()
+    return move && [move.from, move.to]
+  }
+
   /**
    * Get the current board state as FEN string
    */
@@ -129,11 +135,12 @@ export function useChessGame() {
     // State management
     rebuildFromHistory,
     getFen,
+    lastMoveSquares,
 
     // Game status
     isCheckmate,
     isStalemate,
-    isGameOver
+    isGameOver,
   }
 }
 

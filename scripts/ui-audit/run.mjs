@@ -43,6 +43,7 @@ const SCREENS = {
   replay: ['Last move'],
   train: ['Train'],
   edit: ['Edit', 'Stockfish advice', 'Engine settings'],
+  explore: ['Explore', 'Evaluation bar'],
   'add dialog': ['Add response to e4'],
   'delete dialog': ['Delete e4'],
 }

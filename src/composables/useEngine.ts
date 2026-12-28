@@ -9,8 +9,12 @@ const START_LIMIT_MS = 30_000
 export interface Advice {
   /** From White's side: pawns such as "+0.33", or moves to mate such as "#-3". */
   score: string
-  move: string
+  /** The best move and how the game could go on. */
+  line: string[]
 }
+
+/** Longer continuations are guesses at the short thinking times offered here. */
+const LINE_LENGTH = 8
 
 function readScore(info: string, fen: string): string | null {
   const [, unit, value] = info.match(/ score (cp|mate) (-?\d+)(?! \w+bound)\b/) ?? []
@@ -21,9 +25,11 @@ function readScore(info: string, fen: string): string | null {
   return `${score > 0 ? '+' : ''}${(score / 100).toFixed(2)}`
 }
 
-function toSan(fen: string, move: string): string {
-  return new Chess(fen).move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] })
-    .san
+function toSan(fen: string, moves: string[]): string[] {
+  const game = new Chess(fen)
+  return moves.map(
+    (move) => game.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] }).san,
+  )
 }
 
 /**
@@ -79,15 +85,19 @@ export function useEngine(fen: Ref<string | null>, settings: Ref<EngineSettings>
    */
   function readInfo(info: string, position: string): void {
     const score = readScore(info, position)
-    const move = info.match(/ pv (\S+)/)?.[1]
+    const moves = info
+      .match(/ pv (.+)/)?.[1]
+      .trim()
+      .split(' ')
+      .slice(0, LINE_LENGTH)
     const depth = info.match(/ depth (\d+)/)?.[1] ?? ''
     const rank = Number(info.match(/ multipv (\d+)/)?.[1] ?? 1)
     if (rank === 1) {
       round = []
       roundDepth = depth
     }
-    if (!score || !move || depth !== roundDepth || rank !== round.length + 1) return
-    round = [...round, { score, move: toSan(position, move) }]
+    if (!score || !moves || depth !== roundDepth || rank !== round.length + 1) return
+    round = [...round, { score, line: toSan(position, moves) }]
     if (round.length >= lines.length) lines = round
   }
 

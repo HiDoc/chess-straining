@@ -7,14 +7,23 @@ Opening practice is a Vue 3 chess repertoire trainer. It keeps the board in the 
 Choose a saved line from the repertoire tree, then use the mode selector:
 
 - **Replay** steps through a line without changing it. Use the first, previous, next, and last controls, click a move, or use `←`, `→`, `Home`, and `End` when focus is outside a form control.
-- **Train** hides future moves and checks your moves against the selected line. Hints reveal the next move through the notification area; they do not add a move to the board.
+- **Train** checks your moves against a line, and goes on where you left it when you come back from another mode. A wrong move is put back. **Hint** circles the piece to move, then **Solution** shows the move and counts as a mistake. **Cancel opponent move** asks for another reply, and never brings back one you cancelled in that position.
 - **Edit** lets you play moves to extend the current repertoire.
+- **Explore** lets you play any move for both sides without saving it. **Add this line to the repertoire** keeps the moves up to the position on the board; **Back to the starting point** drops them.
+
+### Training sessions
+
+**Train a random line** draws from the lines that are left. At the end of each line, choose whether to exclude it from the draw; when none is left, the session is complete and **Start again** puts them all back. This never changes the repertoire. Excluded lines are remembered in the browser, per color, until you start again or import a file.
+
+To work on one branch, click a move in the repertoire while in Train, or use **Train from here** in Replay: training starts from that position and draws only the lines after it, until you choose **Whole repertoire**.
 
 Repertoire changes are saved in the browser under the `chess-repertoire` local-storage key. Use the repertoire panel's JSON import and export actions for backups or for moving a repertoire between browsers. The bundled starter repertoire is [public/repertoire.json](public/repertoire.json).
 
 ### Engine advice
 
-In Replay and Edit, the **Stockfish advice** switch shows the best move for the position and its score from White's side. The cog beside it sets the thinking time (0.2 to 3 seconds) and how many moves are suggested (1 to 3); both are remembered. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
+The **Evaluation bar** switch shows who is better beside the board, in every mode. It names no move, so it is available in Train too. It is off at every start.
+
+Outside Train, the **Stockfish advice** switch shows the best move for the position, how the game could go on, and the score from White's side. The cog beside it sets the thinking time (0.2 to 3 seconds) and how many moves are suggested (1 to 3); both are remembered. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
 
 The **Most played** switch shows the five moves masters played most in the position, and marks those already in your lines. It is also off at every start and never available in Train. While it is on, the position on the board is sent to the [Lichess opening database](https://lichess.org/api#tag/Opening-Explorer), so it needs an internet connection.
 

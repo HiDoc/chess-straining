@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { Chess } from 'chess.js'
 
 export type RepertoireColor = 'white' | 'black'
-export type SessionMode = 'replay' | 'train' | 'edit'
+export type SessionMode = 'replay' | 'train' | 'edit' | 'explore'
 
 /** A node is keyed by SAN moves and may carry a display-only line name. */
 export interface RepertoireMove {
@@ -313,10 +313,10 @@ export const useRepertoireStore = defineStore('repertoire', () => {
   }
 
   function navigateToPosition(path: string[], color: RepertoireColor) {
+    mode.value = 'replay'
     currentColor.value = color
     currentLine.value = [...path]
     gameHistory.value = [...path]
-    mode.value = 'replay'
     incrementSession()
   }
 

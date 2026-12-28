@@ -49,7 +49,8 @@ describe('HomeView', () => {
     await flushPromises()
   }
 
-  const moves = () => wrapper.findAll('.move-list button').map((item) => item.text())
+  const moves = () =>
+    wrapper.findAll('.move-list button').map((item) => item.attributes('aria-label'))
 
   it('replays the line that was just edited', async () => {
     await click('Edit')
@@ -84,7 +85,7 @@ describe('HomeView', () => {
     expect(moves()).toEqual(['1. e4'])
   })
 
-  it('offers the engine switched off, and never in training', async () => {
+  it('offers the engine advice switched off, and never in training', async () => {
     const engine = () => wrapper.find('[aria-labelledby="engine-title"]')
     expect(engine().find('input').element.checked).toBe(false)
     await click('Train')

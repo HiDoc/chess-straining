@@ -93,6 +93,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { isMoveNode, moveEntries } from '../composables/repertoireLines'
 import type { RepertoireMove } from '../stores/repertoire'
 interface Props {
   move: string
@@ -111,15 +112,8 @@ const emit = defineEmits<{
 }>()
 const isExpanded = ref(false)
 const positionButton = ref<HTMLButtonElement | null>(null)
-const childEntries = computed(() =>
-  Object.entries(props.children).filter(
-    (entry): entry is [string, RepertoireMove] => entry[0] !== 'name' && isMoveNode(entry[1]),
-  ),
-)
+const childEntries = computed(() => moveEntries(props.children))
 const query = computed(() => props.filterQuery.trim().toLocaleLowerCase())
-function isMoveNode(value: unknown): value is RepertoireMove {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 function branchMatches(moveName: string, node: RepertoireMove): boolean {
   if (!query.value) return true
   if (

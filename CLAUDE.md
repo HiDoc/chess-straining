@@ -94,6 +94,9 @@ npm run lint
 - **Cancel Opponent Move**: Allows requesting different opponent responses
 - **Edit Mode**: Toggle between training and repertoire building modes
 - **New Session**: Start fresh training session
+- **Exclude a line**: A finished line can leave the draw (`stores/trainingDraw.ts`); the repertoire is never changed
+- **Branch training**: Clicking a move in the tree while training keeps the draw to the lines after it
+- **Explore Mode**: Play any move without saving; the engine and master moves help to judge it
 - **Color Switch**: Train from white or black perspective
 
 ### Edit Mode Features

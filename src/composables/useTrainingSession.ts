@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue'
 import type { UseChessGame } from './useChessGame'
-import type { useRepertoireStore } from '../stores/repertoire'
+import type { SessionMode, useRepertoireStore } from '../stores/repertoire'
 
-export type TrainingMode = 'replay' | 'train' | 'edit'
+export type TrainingMode = SessionMode
 
 export interface TrainingMoveResult {
   success: boolean
@@ -138,12 +138,6 @@ export function useTrainingSession(
     }
   }
 
-  function requestNewWhiteMove(): void {
-    chessGame.reset()
-    repertoireStore.currentLine = []
-    repertoireStore.gameHistory = []
-  }
-
   return {
     mode,
     isEditMode,
@@ -160,7 +154,6 @@ export function useTrainingSession(
     toggleEditMode,
     startSession,
     rollback,
-    requestNewWhiteMove,
   }
 }
 

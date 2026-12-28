@@ -58,18 +58,27 @@ describe('useEngine', () => {
       'go movetime 500',
     ])
     worker.say('info depth 9 score cp 33 nodes 10 pv g1f3', 'bestmove g1f3 ponder d7d5')
-    expect(advice.value).toEqual([{ score: '+0.33', move: 'Nf3' }])
+    expect(advice.value).toEqual([{ score: '+0.33', line: ['Nf3'] }])
   })
 
   it("scores from White's side when Black is to move", async () => {
     const { advice, worker } = await startOn(BLACK_TO_MOVE)
     worker.say('info depth 9 score cp 40 pv e7e5', 'bestmove e7e5')
-    expect(advice.value).toEqual([{ score: '-0.40', move: 'e5' }])
+    expect(advice.value).toEqual([{ score: '-0.40', line: ['e5'] }])
 
     fen.value = WHITE_TO_MOVE
     await nextTick()
     worker.say('info depth 9 score mate -3 pv g1f3', 'bestmove g1f3')
     expect(advice.value?.[0].score).toBe('#-3')
+  })
+
+  it('shows how the line goes on, up to eight moves', async () => {
+    const { advice, worker } = await startOn(BLACK_TO_MOVE)
+    worker.say(
+      'info depth 9 score cp 40 pv e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1',
+      'bestmove e7e5',
+    )
+    expect(advice.value?.[0].line).toEqual(['e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4', 'Nf6', 'O-O'])
   })
 
   it('ignores scores that are only a bound', async () => {
@@ -93,7 +102,7 @@ describe('useEngine', () => {
     expect(worker.postMessage).toHaveBeenCalledWith(`position fen ${BLACK_TO_MOVE}`)
 
     worker.say('info depth 9 score cp -20 pv c7c5', 'bestmove c7c5')
-    expect(advice.value).toEqual([{ score: '+0.20', move: 'c5' }])
+    expect(advice.value).toEqual([{ score: '+0.20', line: ['c5'] }])
   })
 
   it('ranks several moves, and searches again when a setting changes', async () => {
@@ -115,8 +124,8 @@ describe('useEngine', () => {
       'bestmove e2e4',
     )
     expect(advice.value).toEqual([
-      { score: '+0.35', move: 'e4' },
-      { score: '+0.30', move: 'Nf3' },
+      { score: '+0.35', line: ['e4'] },
+      { score: '+0.30', line: ['Nf3'] },
     ])
   })
 
@@ -133,8 +142,8 @@ describe('useEngine', () => {
       'bestmove g1f3',
     )
     expect(advice.value).toEqual([
-      { score: '+0.37', move: 'e4' },
-      { score: '+0.31', move: 'Nf3' },
+      { score: '+0.37', line: ['e4'] },
+      { score: '+0.31', line: ['Nf3'] },
     ])
   })
 

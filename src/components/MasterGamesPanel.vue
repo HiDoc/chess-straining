@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import SwitchHeading from './SwitchHeading.vue'
-import { useAdviceFen } from '../composables/useAdviceFen'
+import { useBoardFen } from '../composables/useBoardFen'
 import { useMasterGames } from '../composables/useMasterGames'
 import { useRepertoireStore } from '../stores/repertoire'
 
 const store = useRepertoireStore()
 const isOn = ref(false)
-const { moves, failed } = useMasterGames(useAdviceFen(isOn))
+// Never in training, where it would give the answer away.
+const isShown = computed(() => isOn.value && store.mode !== 'train')
+const { moves, failed } = useMasterGames(useBoardFen(isShown))
 
 const percent = new Intl.NumberFormat('en', { style: 'percent' })
 const count = new Intl.NumberFormat('en')
