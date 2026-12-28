@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import SwitchHeading from './SwitchHeading.vue'
 import { MOVE_COUNTS, THINKING_TIMES } from '../composables/engineSettings'
-import { numberedMoves } from '../composables/notation'
+import { displayMove, numberedMoves } from '../composables/notation'
 import { useEngineStore } from '../stores/engine'
 import { useRepertoireStore } from '../stores/repertoire'
 
@@ -61,7 +61,7 @@ const isConfiguring = ref(false)
       <p v-else-if="!engine.advice.length">No legal move in this position.</p>
       <ol v-else>
         <li v-for="{ line, score } in engine.advice" :key="line[0]">
-          <strong>{{ line[0] }}</strong> <span>{{ score }}</span>
+          <strong>{{ displayMove(line[0]) }}</strong> <span>{{ score }}</span>
           <p v-if="line.length > 1" class="continuation">
             {{ numberedMoves(line, store.currentLine.length) }}
           </p>

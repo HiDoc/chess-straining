@@ -29,6 +29,9 @@
   --space-8: 2rem;
   --shadow-sm: 0 1px 2px rgb(22 42 73 / 0.06);
   --shadow-md: 0 10px 30px rgb(22 42 73 / 0.09);
+  --light-move: #ffffff;
+  --dark-move: #2b3442;
+  --move-border: #7d8a9c;
   color: var(--text);
   background: var(--bg);
   font-family:
@@ -101,6 +104,22 @@ select {
 
 button {
   border: 0;
+}
+
+/* Whose move it is, in the tree and in the list of moves; the same in both themes. */
+.light-move,
+.dark-move {
+  border: 1px solid var(--move-border);
+}
+
+.light-move {
+  color: var(--dark-move);
+  background: var(--light-move);
+}
+
+.dark-move {
+  color: var(--light-move);
+  background: var(--dark-move);
 }
 
 button:focus-visible,

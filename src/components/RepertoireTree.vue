@@ -1,29 +1,23 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import RepertoireTreeNode from './RepertoireTreeNode.vue'
-import { moveEntries } from '../composables/repertoireLines'
+import { displayMove } from '../composables/notation'
+import { branchMatches, moveEntries } from '../composables/repertoireLines'
 import { useRepertoireStore, type RepertoireMove } from '../stores/repertoire'
 
 const emit = defineEmits<{
   'delete-move': [path: string[]]
   'add-response': [path: string[]]
   navigate: [path: string[]]
-  'name-line': [path: string[]]
+  'edit-note': [path: string[]]
 }>()
 const repertoireStore = useRepertoireStore()
 const searchQuery = ref('')
 const selectedColor = computed(() => repertoireStore.currentColor)
 const rootMoves = computed(() => moveEntries(repertoireStore.repertoire[selectedColor.value]))
-function branchMatches(move: string, node: RepertoireMove, query: string): boolean {
-  if (move.toLocaleLowerCase().includes(query) || node.name?.toLocaleLowerCase().includes(query))
-    return true
-  return moveEntries(node).some(([childMove, childNode]) =>
-    branchMatches(childMove, childNode, query),
-  )
-}
 const visibleRootMoves = computed(() => {
   const query = searchQuery.value.trim().toLocaleLowerCase()
-  return rootMoves.value.filter(([move, node]) => !query || branchMatches(move, node, query))
+  return rootMoves.value.filter(([move, node]) => branchMatches(move, node, query))
 })
 function countLeaves(node: RepertoireMove): number {
   const entries = moveEntries(node)
@@ -38,11 +32,11 @@ const totalLines = computed(() => countLeaves(repertoireStore.repertoire[selecte
 
 <template>
   <label class="search-field"
-    ><span>Search moves or line names</span
+    ><span>Search moves or notes</span
     ><input
       v-model="searchQuery"
       type="search"
-      placeholder="e.g. Sicilian or Nf3"
+      :placeholder="`e.g. Sicilian or ${displayMove('Nf3')}`"
       autocomplete="off"
   /></label>
   <section class="tree-section" aria-labelledby="tree-title">
@@ -59,7 +53,7 @@ const totalLines = computed(() => countLeaves(repertoireStore.repertoire[selecte
       </button>
     </div>
     <div v-else-if="visibleRootMoves.length === 0" class="empty-state">
-      <strong>No matching lines</strong><span>Try a different move or opening name.</span>
+      <strong>No matching lines</strong><span>Try a different move or note.</span>
     </div>
     <div
       v-else
@@ -79,7 +73,7 @@ const totalLines = computed(() => countLeaves(repertoireStore.repertoire[selecte
         @delete-move="emit('delete-move', $event)"
         @add-response="emit('add-response', $event)"
         @navigate-to-position="emit('navigate', $event)"
-        @name-line="emit('name-line', $event)"
+        @edit-note="emit('edit-note', $event)"
       />
     </div>
   </section>

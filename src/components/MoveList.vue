@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { numberedMoves } from '../composables/notation'
+import { displayMove, numberedMoves } from '../composables/notation'
 
 const props = defineProps<{ moves: string[]; activeIndex: number; canSeek: boolean }>()
 const emit = defineEmits<{ seek: [index: number] }>()
@@ -32,12 +32,15 @@ watch(
         :key="side"
         type="button"
         :aria-label="numberedMoves([move], row * 2 + side)"
-        :class="{ selected: row * 2 + side === activeIndex }"
+        :class="[
+          side === 0 ? 'light-move' : 'dark-move',
+          { selected: row * 2 + side === activeIndex },
+        ]"
         :aria-current="row * 2 + side === activeIndex ? 'step' : undefined"
         :disabled="!canSeek"
         @click="emit('seek', row * 2 + side + 1)"
       >
-        {{ move }}
+        {{ displayMove(move) }}
       </button>
     </li>
   </ol>
@@ -46,7 +49,8 @@ watch(
 <style scoped>
 .move-list {
   position: relative;
-  padding: 0;
+  /* Room for the ring around the selected move. */
+  padding: 3px;
   margin: 0;
   overflow-y: auto;
   list-style: none;
@@ -55,7 +59,8 @@ li {
   display: grid;
   grid-template-columns: 2.2rem minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
 }
 .move-number {
   color: var(--text-muted);
@@ -67,8 +72,6 @@ li {
 button {
   min-height: 2rem;
   padding: 0 var(--space-2);
-  color: var(--text);
-  background: transparent;
   border-radius: 0.3rem;
   cursor: pointer;
   font-size: 0.86rem;
@@ -82,7 +85,7 @@ button:disabled {
 }
 button:hover:not(:disabled),
 button.selected {
-  color: var(--accent-strong);
-  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 </style>

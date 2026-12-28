@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import EnginePanel from './EnginePanel.vue'
-import MasterGamesPanel from './MasterGamesPanel.vue'
+import MostPlayedPanel from './MostPlayedPanel.vue'
 import SwitchHeading from './SwitchHeading.vue'
-import { numberedMoves } from '../composables/notation'
+import { isFrenchNotation, numberedMoves, setFrenchNotation } from '../composables/notation'
 import { useEngineStore } from '../stores/engine'
 import type { SessionMode } from '../stores/repertoire'
 import { useTrainingDraw } from '../stores/trainingDraw'
@@ -216,7 +216,7 @@ watch(isDarkMode, applyTheme)
         />
       </section>
       <EnginePanel class="control-section" />
-      <MasterGamesPanel class="control-section" />
+      <MostPlayedPanel class="control-section" />
 
       <section class="control-section appearance-section" aria-labelledby="appearance-title">
         <SwitchHeading
@@ -224,6 +224,13 @@ watch(isDarkMode, applyTheme)
           title-id="appearance-title"
           title="Appearance"
           label="Dark theme"
+        />
+        <SwitchHeading
+          :model-value="isFrenchNotation"
+          title-id="notation-title"
+          title="Notation"
+          label="French pieces: R D T F C"
+          @update:model-value="setFrenchNotation"
         />
       </section>
     </div>

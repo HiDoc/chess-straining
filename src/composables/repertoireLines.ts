@@ -1,3 +1,4 @@
+import { displayMove } from './notation'
 import { getMoveKeys, type RepertoireMove } from '../stores/repertoire'
 
 export function isMoveNode(value: unknown): value is RepertoireMove {
@@ -7,6 +8,15 @@ export function isMoveNode(value: unknown): value is RepertoireMove {
 export function moveEntries(node: RepertoireMove): [string, RepertoireMove][] {
   return Object.entries(node).filter(
     (entry): entry is [string, RepertoireMove] => entry[0] !== 'name' && isMoveNode(entry[1]),
+  )
+}
+
+/** Whether a move, its note, or anything below it contains the text, in lower case. */
+export function branchMatches(move: string, node: RepertoireMove, query: string): boolean {
+  return (
+    displayMove(move).toLocaleLowerCase().includes(query) ||
+    Boolean(node.name?.toLocaleLowerCase().includes(query)) ||
+    moveEntries(node).some(([childMove, child]) => branchMatches(childMove, child, query))
   )
 }
 

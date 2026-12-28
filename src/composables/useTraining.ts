@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { Chess } from 'chess.js'
 import { useRepertoireStore, type RepertoireColor } from '../stores/repertoire'
 import { lineKey, useTrainingDraw } from '../stores/trainingDraw'
+import { displayMove } from './notation'
 import { lineExists, startsWith } from './repertoireLines'
 import type { BoardHint, UseBoardConfig } from './useBoardConfig'
 import type { UseChessGame } from './useChessGame'
@@ -47,7 +48,7 @@ export function useTraining(
     (move) => {
       isThinking.value = false
       boardConfig.updatePosition()
-      toast(`Opponent played: ${move}`, 'info')
+      toast(`Opponent played: ${displayMove(move)}`, 'info')
     },
     () => {
       isThinking.value = false
@@ -204,7 +205,7 @@ export function useTraining(
     if (hint.value) {
       setHint({ orig: move.from, dest: move.to })
       countMistake()
-      toast(`Solution: ${move.san}`, 'info')
+      toast(`Solution: ${displayMove(move.san)}`, 'info')
     } else {
       setHint({ orig: move.from })
       toast(`Hint: move the ${PIECES[move.piece]} on ${move.from}.`, 'info')

@@ -99,6 +99,7 @@ h1 {
   line-height: 1.15;
   text-align: center;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .header-end {
   justify-content: flex-end;

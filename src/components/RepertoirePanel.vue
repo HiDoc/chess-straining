@@ -58,7 +58,7 @@
         @delete-move="pendingDeletePath = $event"
         @add-response="openAddMove"
         @navigate="navigateToPosition"
-        @name-line="openNameDialog"
+        @edit-note="openNote"
       />
     </div>
     <footer class="panel-footer">
@@ -71,23 +71,23 @@
       v-if="isEditing"
       v-model="newMove"
       title="Add response"
-      help="Enter a legal SAN move from the selected position."
+      help="Enter a legal move from the selected position."
       label="Move"
-      placeholder="e4, Nf3, O-O"
+      :placeholder="`e4, ${displayMove('Nf3')}, O-O`"
       :error="formError"
       confirm-label="Add move"
       @confirm="saveMove"
       @cancel="cancelEdit"
     />
     <AppDialog
-      v-else-if="isNaming"
-      v-model="lineName"
-      title="Name line"
-      label="Opening name"
-      placeholder="e.g. Queen's Gambit"
-      confirm-label="Save name"
-      @confirm="saveName"
-      @cancel="cancelNameDialog"
+      v-else-if="notePath"
+      v-model="note"
+      :title="`Note on ${displayMove(notePath[notePath.length - 1])}`"
+      label="Note"
+      placeholder="An opening name or a reminder"
+      confirm-label="Save note"
+      @confirm="saveNote"
+      @cancel="notePath = null"
     />
     <AppDialog
       v-else-if="isExporting"
@@ -103,7 +103,7 @@
     <AppDialog
       v-else-if="pendingDeletePath"
       title="Delete line?"
-      :help="`This removes “${pendingDeletePath[pendingDeletePath.length - 1]}” and every response below it.`"
+      :help="`This removes “${displayMove(pendingDeletePath[pendingDeletePath.length - 1])}” and every response below it.`"
       confirm-label="Delete line"
       cancel-label="Keep line"
       is-danger
@@ -120,6 +120,7 @@ import { Chess } from 'chess.js'
 import AppDialog from './AppDialog.vue'
 import RepertoireTree from './RepertoireTree.vue'
 import { isMoveNode, moveEntries, startsWith } from '../composables/repertoireLines'
+import { displayMove, readMove } from '../composables/notation'
 import { saveJsonFile } from '../composables/saveJsonFile'
 import { useRepertoireStore, type RepertoireMove } from '../stores/repertoire'
 import { useTrainingDraw } from '../stores/trainingDraw'
@@ -135,16 +136,15 @@ const selectedColor = computed<Color>({
   set: (color) => switchToColor(color),
 })
 const isEditing = ref(false)
-const isNaming = ref(false)
 const isExporting = ref(false)
 const isExportingFile = ref(false)
 const isImporting = ref(false)
 const isSaving = ref(false)
 const newMove = ref('')
-const lineName = ref('')
+const note = ref('')
 const exportFileName = ref('')
 const editingPath = ref<string[]>([])
-const namingPath = ref<string[]>([])
+const notePath = ref<string[] | null>(null)
 const pendingDeletePath = ref<string[] | null>(null)
 const formError = ref('')
 const importInput = ref<HTMLInputElement | null>(null)
@@ -176,10 +176,9 @@ function getNode(path: string[]): RepertoireMove | null {
   }
   return node
 }
-function openNameDialog(path: string[]) {
-  namingPath.value = [...path]
-  lineName.value = getNode(path)?.name ?? ''
-  isNaming.value = true
+function openNote(path: string[]) {
+  notePath.value = [...path]
+  note.value = getNode(path)?.name ?? ''
 }
 function cancelEdit() {
   isEditing.value = false
@@ -187,28 +186,12 @@ function cancelEdit() {
   editingPath.value = []
   formError.value = ''
 }
-function cancelNameDialog() {
-  isNaming.value = false
-  lineName.value = ''
-  namingPath.value = []
-}
-async function saveName() {
-  const name = lineName.value.trim()
-  if (!name) {
-    showFeedback('error', 'Enter a name to save the line.')
-    return
-  }
-  try {
-    if (
-      namingPath.value.length &&
-      repertoireStore.nameLine(namingPath.value, name, selectedColor.value) === false
-    )
-      throw new Error('save-failed')
-    cancelNameDialog()
-    showFeedback('success', 'Line name saved.')
-  } catch {
-    showFeedback('error', 'Could not save the line name. Try again.')
-  }
+function saveNote() {
+  if (!notePath.value) return
+  const isSaved = repertoireStore.setNote(notePath.value, note.value.trim(), selectedColor.value)
+  if (isSaved) showFeedback('success', note.value.trim() ? 'Note saved.' : 'Note removed.')
+  else showFeedback('error', 'Could not save the note. Try again.')
+  notePath.value = null
 }
 function validateSan(path: string[], move: string): string | null {
   const game = new Chess()
@@ -223,12 +206,12 @@ function validateSan(path: string[], move: string): string | null {
 async function saveMove() {
   const move = newMove.value.trim()
   if (!move) {
-    formError.value = 'Enter a move in standard algebraic notation.'
+    formError.value = 'Enter a move.'
     return
   }
-  const san = validateSan(editingPath.value, move)
+  const san = validateSan(editingPath.value, readMove(move))
   if (!san) {
-    formError.value = `“${move}” is not legal from this position. Try SAN such as Nf3 or O-O.`
+    formError.value = `“${move}” is not legal from this position. Try a move such as ${displayMove('Nf3')} or O-O.`
     return
   }
   const node = getNode(editingPath.value)
@@ -244,7 +227,7 @@ async function saveMove() {
     // Training goes on: the new line is drawn like the others.
     if (repertoireStore.mode !== 'train')
       repertoireStore.navigateToPosition(nextPath, selectedColor.value)
-    showFeedback('success', `Added ${san}.`)
+    showFeedback('success', `Added ${displayMove(san)}.`)
   } else if (isNew) delete node[san]
 }
 function cancelDelete() {

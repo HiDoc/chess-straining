@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { displayMove } from './notation'
 import type { UseChessGame } from './useChessGame'
 import type { SessionMode, useRepertoireStore } from '../stores/repertoire'
 
@@ -67,7 +68,7 @@ export function useTrainingSession(
     repertoireStore.makeMove(move)
     return {
       success: true,
-      message: `Added move ${move} to repertoire`,
+      message: `Added move ${displayMove(move)} to repertoire`,
       checkTransposition: true,
     }
   }

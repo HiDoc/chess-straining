@@ -12,20 +12,19 @@
         :data-tree-path="path.join('/')"
         :aria-current="isCurrent ? 'location' : undefined"
         :aria-expanded="hasVisibleChildren ? isExpanded : undefined"
-        :title="`Go to ${move}`"
+        :title="`Go to ${label}`"
         @click="navigateToPosition"
         @keydown="handlePositionKeydown"
       >
         <span class="move-number" aria-hidden="true">{{ moveNumber }}</span
-        ><span class="move-text">{{ move }}</span
-        ><span v-if="children.name" class="line-name">{{ children.name }}</span>
+        ><span class="move-text" :class="depth % 2 ? 'dark-move' : 'light-move'">{{ label }}</span>
       </button>
       <div class="node-actions" aria-label="Line actions">
         <button
           type="button"
           class="tree-action"
-          :aria-label="`Add response to ${move}`"
-          :title="`Add response to ${move}`"
+          :aria-label="`Add response to ${label}`"
+          :title="`Add response to ${label}`"
           @click.stop="$emit('addResponse', path)"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -35,9 +34,9 @@
         <button
           type="button"
           class="tree-action"
-          :aria-label="`${children.name ? 'Rename' : 'Name'} line ${move}`"
-          :title="`${children.name ? 'Rename' : 'Name'} line ${move}`"
-          @click.stop="$emit('nameLine', path)"
+          :aria-label="`${children.name ? 'Edit the' : 'Add a'} note on ${label}`"
+          :title="`${children.name ? 'Edit the' : 'Add a'} note on ${label}`"
+          @click.stop="$emit('editNote', path)"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
             <path
@@ -49,8 +48,8 @@
           type="button"
           class="tree-action tree-action-danger"
           @click.stop="$emit('deleteMove', path)"
-          :aria-label="`Delete ${move}`"
-          :title="`Delete ${move}`"
+          :aria-label="`Delete ${label}`"
+          :title="`Delete ${label}`"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
             <path
@@ -62,7 +61,9 @@
           v-if="hasVisibleChildren"
           type="button"
           class="expand-button"
-          :aria-label="isExpanded ? `Collapse responses to ${move}` : `Expand responses to ${move}`"
+          :aria-label="
+            isExpanded ? `Collapse responses to ${label}` : `Expand responses to ${label}`
+          "
           :aria-expanded="isExpanded"
           @click.stop="toggleExpanded"
         >
@@ -72,6 +73,7 @@
         </button>
       </div>
     </div>
+    <p v-if="children.name" class="note">{{ children.name }}</p>
     <div v-if="isExpanded && hasVisibleChildren" class="children" role="group">
       <RepertoireTreeNode
         v-for="[childMove, childNode] in childEntries"
@@ -85,7 +87,7 @@
         @delete-move="$emit('deleteMove', $event)"
         @add-response="$emit('addResponse', $event)"
         @navigate-to-position="$emit('navigateToPosition', $event)"
-        @name-line="$emit('nameLine', $event)"
+        @edit-note="$emit('editNote', $event)"
       />
     </div>
   </div>
@@ -93,7 +95,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { isMoveNode, moveEntries } from '../composables/repertoireLines'
+import { displayMove } from '../composables/notation'
+import { branchMatches, moveEntries } from '../composables/repertoireLines'
 import type { RepertoireMove } from '../stores/repertoire'
 interface Props {
   move: string
@@ -108,27 +111,18 @@ const emit = defineEmits<{
   deleteMove: [path: string[]]
   addResponse: [path: string[]]
   navigateToPosition: [path: string[]]
-  nameLine: [path: string[]]
+  editNote: [path: string[]]
 }>()
 const isExpanded = ref(false)
 const positionButton = ref<HTMLButtonElement | null>(null)
+const label = computed(() => displayMove(props.move))
 const childEntries = computed(() => moveEntries(props.children))
 const query = computed(() => props.filterQuery.trim().toLocaleLowerCase())
-function branchMatches(moveName: string, node: RepertoireMove): boolean {
-  if (!query.value) return true
-  if (
-    moveName.toLocaleLowerCase().includes(query.value) ||
-    (typeof node.name === 'string' && node.name.toLocaleLowerCase().includes(query.value))
-  )
-    return true
-  return Object.entries(node).some(
-    ([childMove, childNode]) =>
-      childMove !== 'name' && isMoveNode(childNode) && branchMatches(childMove, childNode),
-  )
-}
-const isVisible = computed(() => branchMatches(props.move, props.children))
+const isVisible = computed(() => branchMatches(props.move, props.children, query.value))
 const hasVisibleChildren = computed(() =>
-  childEntries.value.some(([childMove, childNode]) => branchMatches(childMove, childNode)),
+  childEntries.value.some(([childMove, childNode]) =>
+    branchMatches(childMove, childNode, query.value),
+  ),
 )
 const isOnCurrentPath = computed(() =>
   props.path.every((value, index) => props.currentLine[index] === value),
@@ -258,19 +252,16 @@ async function handlePositionKeydown(event: KeyboardEvent) {
 .move-text {
   padding: 0.18rem 0.42rem;
   border-radius: 0.3rem;
-  background: var(--surface-muted, #eef3f8);
-  color: var(--text, #172033);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.84rem;
   font-weight: 700;
 }
-.line-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted, #536276);
+.note {
+  padding: 0 0.55rem 0.4rem 3.1rem;
+  margin: 0;
+  color: var(--text-muted);
   font-size: 0.8rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .node-actions {
   display: flex;
@@ -328,7 +319,7 @@ async function handlePositionKeydown(event: KeyboardEvent) {
   stroke-width: 1.7;
   transition: transform 0.16s ease;
 }
-.node-row:has(+ .children) .expand-button svg {
+.node-row:has(~ .children) .expand-button svg {
   transform: rotate(180deg);
 }
 .children {
@@ -345,9 +336,6 @@ async function handlePositionKeydown(event: KeyboardEvent) {
 @media (max-width: 540px) {
   .node-actions {
     gap: 0;
-  }
-  .line-name {
-    display: none;
   }
 }
 </style>

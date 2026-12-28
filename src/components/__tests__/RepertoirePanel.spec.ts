@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import RepertoirePanel from '../RepertoirePanel.vue'
+import { setFrenchNotation } from '../../composables/notation'
 import { REPERTOIRE_STORAGE_KEY, useRepertoireStore } from '../../stores/repertoire'
 
 describe('RepertoirePanel export in Electron', () => {
@@ -59,6 +60,7 @@ describe('RepertoirePanel lines', () => {
 
   afterEach(() => {
     wrapper.unmount()
+    setFrenchNotation(false)
     vi.restoreAllMocks()
   })
 
@@ -183,5 +185,51 @@ describe('RepertoirePanel lines', () => {
       expect(wrapper.text()).toContain('quota exceeded')
       expect(store.repertoire.white).toEqual({ e4: {}, d4: {} })
     })
+  })
+
+  describe('notes', () => {
+    async function writeNote(button: string, text: string) {
+      await click(button)
+      await wrapper.find('.dialog input').setValue(text)
+      await click('Save note')
+    }
+
+    it('shows the whole note under its move, and can remove it', async () => {
+      open({ e4: { e5: {} } }, ['e4'])
+      await writeNote('Add a note on e4', 'Watch out for f7')
+      expect(saved().white).toEqual({ e4: { e5: {}, name: 'Watch out for f7' } })
+      expect(wrapper.find('.note').text()).toBe('Watch out for f7')
+
+      await writeNote('Edit the note on e4', ' ')
+      expect(saved().white).toEqual({ e4: { e5: {} } })
+      expect(wrapper.find('.note').exists()).toBe(false)
+    })
+
+    it('keeps the old note when the new one could not be saved', async () => {
+      open({ e4: { name: 'old' } }, ['e4'])
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('quota exceeded')
+      })
+      await writeNote('Edit the note on e4', 'new')
+      expect(store.repertoire.white).toEqual({ e4: { name: 'old' } })
+      expect(wrapper.text()).toContain('Could not save the note')
+    })
+  })
+
+  it('reads and shows French moves, and saves them in English', async () => {
+    setFrenchNotation(true)
+    open({ e4: { e5: {} } }, ['e4', 'e5'])
+    await addMove('Add response to e5', 'Cf3')
+    expect(saved().white).toEqual({ e4: { e5: { Nf3: {} } } })
+    expect(wrapper.find('.feedback').text()).toBe('Added Cf3.')
+    expect(wrapper.text()).toContain('Cf3')
+    await wrapper.find('input[type="search"]').setValue('cf3')
+    expect(wrapper.find('[data-tree-path="e4/e5/Nf3"]').exists()).toBe(true)
+  })
+
+  it('tells white moves from black ones', () => {
+    open({ e4: { e5: { Nf3: {} } } }, ['e4', 'e5', 'Nf3'])
+    expect(wrapper.findAll('.light-move').map((move) => move.text())).toEqual(['e4', 'Nf3'])
+    expect(wrapper.findAll('.dark-move').map((move) => move.text())).toEqual(['e5'])
   })
 })

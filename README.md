@@ -25,9 +25,17 @@ The **Evaluation bar** switch shows who is better beside the board, in every mod
 
 Outside Train, the **Stockfish advice** switch shows the best move for the position, how the game could go on, and the score from White's side. The cog beside it sets the thinking time (0.2 to 3 seconds) and how many moves are suggested (1 to 3); both are remembered. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
 
-The **Most played** switch shows the five moves masters played most in the position, and marks those already in your lines. It is also off at every start and never available in Train. While it is on, the position on the board is sent to the [Lichess opening database](https://lichess.org/api#tag/Opening-Explorer), so it needs an internet connection.
+The **Most played** switch compares what masters and all Lichess players (blitz, rapid and classical) play in the position, and marks the moves already in your lines. A dash means the database did not list the move. It is also off at every start and never available in Train. While it is on, the position on the board is sent to the [Lichess opening database](https://lichess.org/api#tag/Opening-Explorer), so it needs an internet connection.
+
+Lichess asks for a login to read the players' games. Create a [free token](https://lichess.org/account/oauth/token/create?description=Opening+practice) with no permission checked and paste it in the panel. It is kept in the browser's local storage, is sent only to Lichess, and is never part of an export. Without a token, only the masters are shown.
 
 The engine runs [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2, the lite single-threaded build, from `public/engine/`. Stockfish is licensed under the GPL-3.0 (`public/engine/COPYING.txt`), which applies if you distribute the app.
+
+### Notes and notation
+
+The pencil beside a move writes a note on it: an opening name or a reminder. It shows under the move in the tree and at the top of the screen; an empty note removes it.
+
+**Notation** switches between English (K Q R B N) and French (R D T F C) piece letters, on screen and when typing a move. Repertoire files always use English, so they can be shared.
 
 ## Project setup
 

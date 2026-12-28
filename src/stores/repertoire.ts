@@ -5,7 +5,7 @@ import { Chess } from 'chess.js'
 export type RepertoireColor = 'white' | 'black'
 export type SessionMode = 'replay' | 'train' | 'edit' | 'explore'
 
-/** A node is keyed by SAN moves and may carry a display-only line name. */
+/** A node is keyed by SAN moves and may carry a note in `name`. */
 export interface RepertoireMove {
   [move: string]: RepertoireMove | string | undefined
   name?: string
@@ -334,17 +334,23 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     return true
   }
 
-  function nameLine(path: string[], name: string, color: RepertoireColor) {
+  /** Set the note on a move, or remove it when it is empty. */
+  function setNote(path: string[], note: string, color: RepertoireColor): boolean {
     let current = repertoire.value[color]
     for (const move of path) {
       const next = current[move]
       if (!isRepertoireMove(next)) return false
       current = next
     }
-    current.name = name
-    updateFenMap()
-    saveRepertoire()
-    return true
+    const previous = current.name
+    const write = (text?: string) => {
+      if (text) current.name = text
+      else delete current.name
+    }
+    write(note)
+    if (saveRepertoire()) return true
+    write(previous)
+    return false
   }
 
   function getLineName(path: string[], color: RepertoireColor): string | undefined {
@@ -392,7 +398,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     startNewSession,
     navigateToPosition,
     addMoveToRepertoire,
-    nameLine,
+    setNote,
     getLineName,
     findTransposition,
     incrementSession,

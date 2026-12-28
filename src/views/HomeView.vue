@@ -51,12 +51,8 @@ const isEmpty = computed(() => {
 })
 
 const openingTitle = computed(() => {
-  const path =
-    mode.value === 'edit'
-      ? currentLine.value
-      : replayLine.value.length
-        ? replayLine.value
-        : currentLine.value
+  // In training, a note further on in the line could give a move away.
+  const path = canSeek.value && replayLine.value.length ? replayLine.value : currentLine.value
   for (let index = path.length; index >= 0; index -= 1) {
     const name = store.getLineName(path.slice(0, index), store.currentColor)
     if (name) return name
