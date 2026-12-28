@@ -23,9 +23,20 @@ depth 14 in 500 ms; at full speed depth 17. About 130 MB of memory, Node include
 - A missing engine file gave "Thinking…" for ever: it now reports a failure after 30 s.
 - Not checked: the desktop app, Safari, Firefox, a phone, a really old computer.
 
+# Plan: most played moves beside the engine advice
+
+Status: **built**
+
+- [x] 1. `useMasterGames`: asks Lichess for the position on the board, only while the switch is on.
+- [x] 2. "Most played" section with its own switch, off by default, hidden in Train, marking moves already in the lines.
+- [x] 3. Tests, and a check in Chrome with the live database.
+
+Lichess documents a login for this database but answered without one on 2026-12-28. If that changes, the section shows
+an error and needs a login. Its player games already need one.
+
 # Backlog
 
 - [ ] `npm run ui:audit` warnings (no errors left): phone controls under 44 points, opening names cut off in the tree.
 - [ ] Desktop app: check export, first start and the engine in a real window (Electron's download is blocked by npm here).
-- [ ] `HomeView.vue` and `RepertoirePanel.vue` are over 500 lines: split them.
+- [ ] `RepertoirePanel.vue` is over 500 lines: split it.
 - [ ] Unused code: `counter.ts`, `components/icons/`, both popups, transposition search.

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { Chess } from 'chess.js'
+import { ref, watch } from 'vue'
 import SwitchHeading from './SwitchHeading.vue'
 import {
   loadEngineSettings,
@@ -8,6 +7,7 @@ import {
   saveEngineSettings,
   THINKING_TIMES,
 } from '../composables/engineSettings'
+import { useAdviceFen } from '../composables/useAdviceFen'
 import { useEngine } from '../composables/useEngine'
 import { useRepertoireStore } from '../stores/repertoire'
 
@@ -17,14 +17,7 @@ const isConfiguring = ref(false)
 const settings = ref(loadEngineSettings())
 watch(settings, saveEngineSettings, { deep: true })
 
-/** The position to advise on: none in training, where it would give the answer away. */
-const fen = computed(() => {
-  if (!isOn.value || store.mode === 'train') return null
-  const game = new Chess()
-  for (const move of store.currentLine) game.move(move)
-  return game.fen()
-})
-const { advice, failed } = useEngine(fen, settings)
+const { advice, failed } = useEngine(useAdviceFen(isOn), settings)
 </script>
 
 <template>

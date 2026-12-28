@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import EnginePanel from './EnginePanel.vue'
+import MasterGamesPanel from './MasterGamesPanel.vue'
 import SwitchHeading from './SwitchHeading.vue'
 
 type PracticeMode = 'replay' | 'train' | 'edit'
@@ -144,6 +145,7 @@ watch(isDarkMode, applyTheme)
       </section>
 
       <EnginePanel class="control-section" />
+      <MasterGamesPanel class="control-section" />
 
       <section class="control-section appearance-section" aria-labelledby="appearance-title">
         <SwitchHeading
@@ -311,7 +313,7 @@ dd {
   }
   .panel-content {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
     gap: var(--space-4);
     padding: var(--space-4);
   }
