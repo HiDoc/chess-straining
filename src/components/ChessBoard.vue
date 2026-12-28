@@ -18,10 +18,10 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Chess } from 'chess.js'
 import { TheChessboard } from 'vue3-chessboard'
 import 'vue3-chessboard/style.css'
-import { useRepertoireStore, type RepertoireMove } from '../stores/repertoire'
+import { useRepertoireStore } from '../stores/repertoire'
+import { allCompleteLines, completeLine, lineExists } from '../composables/repertoireLines'
 import { useChessGame } from '../composables/useChessGame'
 import { useTrainingSession, type TrainingMode } from '../composables/useTrainingSession'
 import { useOpponentEngine } from '../composables/useOpponentEngine'
@@ -70,7 +70,9 @@ const mode = computed(() => trainingSession.mode.value)
 const replayLine = computed(() => replayLineState.value.slice())
 const replayIndex = computed(() => replayIndexState.value)
 const currentTurn = computed(() => chessGame.currentTurn.value)
-const isLineCompleted = computed(() => trainingSession.shouldShowLineComplete())
+const isLineCompleted = computed(
+  () => mode.value === 'train' && trainingSession.shouldShowLineComplete(),
+)
 const canRollback = computed(() => {
   if (mode.value === 'replay' || repertoireStore.currentLine.length === 0) return false
   if (
@@ -97,59 +99,21 @@ const statusText = computed(() => {
   return currentTurn.value === trainingSession.currentColor.value ? 'Your turn' : "Opponent's turn"
 })
 
-function childKeys(node: RepertoireMove): string[] {
-  return Object.keys(node).filter((key) => key !== 'name')
-}
-
-/** Complete a selected prefix by taking the first legal child at every node. */
-function completeLine(prefix: string[]): string[] {
-  const color = repertoireStore.currentColor
-  let node = repertoireStore.repertoire[color]
-  const line = [...prefix]
-  const probe = new Chess()
-
-  for (const move of prefix) {
-    const next = node[move]
-    if (!next || typeof next !== 'object') return line
-    try {
-      probe.move(move)
-    } catch {
-      return line
-    }
-    node = next as RepertoireMove
-  }
-
-  while (true) {
-    const nextMove = childKeys(node).find((move) => {
-      try {
-        probe.move(move)
-        probe.undo()
-        return true
-      } catch {
-        return false
-      }
-    })
-    if (!nextMove) return line
-    try {
-      probe.move(nextMove)
-    } catch {
-      return line
-    }
-    line.push(nextMove)
-    node = node[nextMove] as RepertoireMove
-  }
-}
-
-function allCompleteLines(node: RepertoireMove, prefix: string[] = []): string[][] {
-  const keys = childKeys(node)
-  if (!keys.length) return prefix.length ? [prefix] : []
-  return keys.flatMap((move) => allCompleteLines(node[move] as RepertoireMove, [...prefix, move]))
-}
+const repertoireRoot = computed(() => repertoireStore.repertoire[repertoireStore.currentColor])
 
 function randomCompleteLine(): string[] {
-  const lines = allCompleteLines(repertoireStore.repertoire[repertoireStore.currentColor])
-  if (!lines.length) return []
+  const lines = allCompleteLines(repertoireRoot.value)
   return lines[Math.floor(Math.random() * lines.length)] ?? []
+}
+
+/** The line on the board: the selected one, unless editing has left it or a move was deleted. */
+function selectedLine(): string[] {
+  const played = repertoireStore.currentLine
+  const line = replayLineState.value
+  const stillOnLine = played.every((move, index) => move === line[index])
+  return line.length && stillOnLine && lineExists(repertoireRoot.value, line)
+    ? line
+    : completeLine(repertoireRoot.value, played)
 }
 
 function handleBoardCreated(api: Parameters<NonNullable<typeof boardConfig.setBoardApi>>[0]) {
@@ -191,7 +155,7 @@ function startStoreSession(color: 'white' | 'black'): void {
 function syncReplayFromPath(path: string[]): void {
   opponentEngine.clearAll()
   isThinking.value = false
-  replayLineState.value = completeLine(path)
+  replayLineState.value = completeLine(repertoireRoot.value, path)
   replayIndexState.value = Math.min(path.length, replayLineState.value.length)
   setDisplayedPath(replayLineState.value.slice(0, replayIndexState.value))
 }
@@ -225,12 +189,7 @@ function setMode(nextMode: TrainingMode): void {
   isThinking.value = false
 
   if (nextMode === 'replay') {
-    const selected =
-      mode.value === 'edit'
-        ? completeLine(repertoireStore.currentLine)
-        : replayLineState.value.length
-          ? replayLineState.value
-          : (trainingSession.trainingLine.value ?? completeLine(repertoireStore.currentLine))
+    const selected = selectedLine()
     replayLineState.value = [...selected]
     replayIndexState.value = Math.min(repertoireStore.currentLine.length, selected.length)
     trainingSession.setTrainingLine(null)
@@ -240,10 +199,7 @@ function setMode(nextMode: TrainingMode): void {
   }
 
   if (nextMode === 'train') {
-    const selected = replayLineState.value.length
-      ? replayLineState.value
-      : (trainingSession.trainingLine.value ?? completeLine(repertoireStore.currentLine))
-    startTrainingLine(selected)
+    startTrainingLine(selectedLine())
     return
   }
 
@@ -264,10 +220,7 @@ function newSession(): void {
 }
 
 function trainLine(): void {
-  const line = replayLineState.value.length
-    ? replayLineState.value
-    : completeLine(repertoireStore.currentLine)
-  startTrainingLine(line)
+  startTrainingLine(selectedLine())
 }
 
 function seekReplay(index: number): void {
@@ -306,7 +259,7 @@ function hint(): string | null {
   return next
 }
 
-function handleMove({ from, to }: { from: string; to: string }): void {
+function handleMove(move: { from: string; to: string; promotion?: string }): void {
   if (mode.value === 'replay') {
     emit('showToast', 'Replay mode is read-only. Start training to play this line.', 'info')
     boardConfig.updatePosition()
@@ -318,7 +271,7 @@ function handleMove({ from, to }: { from: string; to: string }): void {
     return
   }
 
-  const moveResult = chessGame.makeMove(from, to)
+  const moveResult = chessGame.makeMove(move.from, move.to, move.promotion)
   if (!moveResult) {
     emit('showToast', 'Invalid chess move!', 'error')
     boardConfig.updatePosition()
@@ -370,7 +323,7 @@ function switchColor(orientation?: 'white' | 'black'): void {
   startStoreSession(color)
   trainingSession.setTrainingLine(null)
   trainingSession.setMode('replay')
-  replayLineState.value = completeLine([])
+  replayLineState.value = completeLine(repertoireRoot.value, [])
   replayIndexState.value = 0
   setDisplayedPath([])
 }
@@ -411,8 +364,17 @@ watch(
       return
     }
     trainingSession.setTrainingLine(null)
+    replayLineState.value = []
     chessGame.reset()
     boardConfig.updatePosition()
+  },
+)
+
+// Deleting a move in the repertoire panel can remove part of the line being replayed.
+watch(
+  () => lineExists(repertoireRoot.value, replayLineState.value),
+  (exists) => {
+    if (!exists && mode.value === 'replay') syncReplayFromPath(repertoireStore.currentLine)
   },
 )
 

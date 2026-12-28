@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ChessBoard from '../ChessBoard.vue'
-import { useRepertoireStore } from '../../stores/repertoire'
+import { useRepertoireStore, type RepertoireMove } from '../../stores/repertoire'
 
 vi.mock('vue3-chessboard', () => ({
   TheChessboard: {
@@ -14,7 +14,7 @@ vi.mock('vue3-chessboard', () => ({
 }))
 
 describe('ChessBoard mode and session behavior', () => {
-  let wrapper: any
+  let wrapper: VueWrapper<InstanceType<typeof ChessBoard>>
   let store: ReturnType<typeof useRepertoireStore>
 
   beforeEach(async () => {
@@ -142,6 +142,16 @@ describe('ChessBoard mode and session behavior', () => {
     expect(store.currentLine).toEqual([])
     const events = wrapper.emitted('showToast') ?? []
     expect(events.at(-1)?.[0]).toContain('Not in your repertoire')
+  })
+
+  it('keeps the piece chosen for a promotion', async () => {
+    const line = ['a4', 'b5', 'axb5', 'a6', 'bxa6', 'Bb7', 'axb7', 'Nc6']
+    store.repertoire.white = line.reduceRight<RepertoireMove>((node, move) => ({ [move]: node }), {})
+    store.navigateToPosition(line, 'white')
+    await flushPromises()
+    wrapper.vm.setMode('edit')
+    board().vm.$emit('move', { from: 'b7', to: 'a8', promotion: 'n' })
+    expect(store.currentLine.at(-1)).toBe('bxa8=N')
   })
 
   it('undoes the completed player and opponent exchange', () => {

@@ -409,13 +409,14 @@ async function saveMove() {
     formError.value = 'That repertoire position no longer exists.'
     return
   }
-  if (!node[san]) node[san] = {}
+  const isNew = !node[san]
+  if (isNew) node[san] = {}
   if (await saveStore()) {
     const nextPath = [...editingPath.value, san]
     cancelEdit()
     repertoireStore.navigateToPosition(nextPath, selectedColor.value)
     showFeedback('success', `Added ${san}.`)
-  }
+  } else if (isNew) delete node[san]
 }
 function requestDelete(path: string[]) {
   pendingDeletePath.value = [...path]
@@ -435,7 +436,9 @@ async function confirmDelete() {
     }
     node = child
   }
-  delete node[path[path.length - 1]]
+  const lastMove = path[path.length - 1]
+  const deleted = node[lastMove]
+  delete node[lastMove]
   const selectedWasDeleted =
     repertoireStore.currentLine.length >= path.length &&
     path.every((move, index) => repertoireStore.currentLine[index] === move)
@@ -443,7 +446,7 @@ async function confirmDelete() {
     if (selectedWasDeleted)
       repertoireStore.navigateToPosition(path.slice(0, -1), selectedColor.value)
     showFeedback('success', 'Line deleted.')
-  }
+  } else node[lastMove] = deleted
   cancelDelete()
 }
 async function saveStore(): Promise<boolean> {
@@ -489,15 +492,14 @@ async function confirmExport() {
   try {
     const win = window as Window & {
       require?: (name: string) => {
-        ipcRenderer: { invoke: (channel: string, payload: unknown) => Promise<void> }
+        ipcRenderer: { invoke: (channel: string, payload: unknown) => Promise<boolean> }
       }
       process?: { versions?: { electron?: string } }
     }
-    if (win.process?.versions?.electron && win.require)
-      await win
-        .require('electron')
-        .ipcRenderer.invoke('save-repertoire', { data: repertoireStore.repertoire, fileName })
-    else {
+    if (win.process?.versions?.electron && win.require) {
+      const { ipcRenderer } = win.require('electron')
+      if (!(await ipcRenderer.invoke('save-repertoire', { data, fileName }))) return
+    } else {
       const picker = (
         window as Window & {
           showSaveFilePicker?: (options: unknown) => Promise<FileSystemFileHandle>
@@ -558,7 +560,7 @@ async function importRepertoire(event: Event) {
     const imported: unknown = JSON.parse(await file.text())
     if (!isValidRepertoire(imported)) throw new Error('invalid-format')
     if (!repertoireStore.importRepertoire(imported))
-      throw new Error(repertoireStore.loadError || 'invalid-format')
+      throw new Error(repertoireStore.importError || 'invalid-format')
     if (!repertoireStore.saveRepertoire())
       throw new Error(repertoireStore.saveError || 'save-failed')
     repertoireStore.navigateToPosition([], selectedColor.value)
@@ -686,7 +688,7 @@ h2 {
 .danger-button {
   border-color: var(--danger, #c0392b);
   background: var(--danger, #c0392b);
-  color: var(--on-danger, #fff);
+  color: var(--on-accent, #fff);
 }
 .repertoire-actions .action-button {
   flex: 1;
@@ -751,6 +753,12 @@ h2 {
 }
 .tree-container {
   padding: 0.2rem 0;
+  overflow-x: auto;
+}
+.practice-hidden {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
 }
 .empty-state {
   display: grid;
@@ -765,6 +773,7 @@ h2 {
   font-size: 0.9rem;
 }
 .text-button {
+  min-height: 2rem;
   justify-self: center;
   margin-top: 0.35rem;
   border: 0;
@@ -779,7 +788,7 @@ h2 {
   padding: 0.75rem 1rem;
   border-top: 1px solid var(--border, #d8e0ea);
   color: var(--text-muted, #536276);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 .dialog-backdrop {
   position: fixed;

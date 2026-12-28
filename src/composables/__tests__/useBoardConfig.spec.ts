@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import type { BoardApi } from 'vue3-chessboard'
 import { computed, ref, type ComputedRef } from 'vue'
 import { useBoardConfig } from '../useBoardConfig'
 import { useChessGame } from '../useChessGame'
@@ -133,7 +134,7 @@ describe('useBoardConfig', () => {
         setPosition: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       boardConfig.updatePosition()
 
@@ -145,7 +146,7 @@ describe('useBoardConfig', () => {
         setPosition: vi.fn(),
         setConfig: vi.fn(),
       }
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       boardConfig.redraw()
 
@@ -166,7 +167,7 @@ describe('useBoardConfig', () => {
         setPosition: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       boardConfig.updatePosition()
 
@@ -182,7 +183,7 @@ describe('useBoardConfig', () => {
         toggleOrientation: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       boardConfig.toggleOrientation()
 
@@ -212,7 +213,7 @@ describe('useBoardConfig', () => {
         toggleOrientation: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       expect(boardConfig.boardApi.value).toStrictEqual(mockBoardApi)
     })
@@ -223,7 +224,7 @@ describe('useBoardConfig', () => {
         toggleOrientation: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       boardConfig.updatePosition()
       boardConfig.toggleOrientation()
@@ -303,7 +304,7 @@ describe('useBoardConfig', () => {
         toggleOrientation: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       // Make some moves
       chessGame.makeMoveByNotation('e4')
@@ -329,7 +330,7 @@ describe('useBoardConfig', () => {
         toggleOrientation: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       // Change orientation
       boardConfig.setOrientation('black')
@@ -360,7 +361,7 @@ describe('useBoardConfig', () => {
         setPosition: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
 
       boardConfig.updatePosition()
 
@@ -375,7 +376,7 @@ describe('useBoardConfig', () => {
         toggleOrientation: vi.fn(),
       }
 
-      boardConfig.boardApi.value = mockBoardApi as any
+      boardConfig.boardApi.value = mockBoardApi as unknown as BoardApi
       boardConfig.updatePosition()
 
       expect(mockBoardApi.setPosition).toHaveBeenCalled()

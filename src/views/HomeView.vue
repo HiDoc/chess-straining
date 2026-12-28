@@ -90,7 +90,6 @@ function moveNotation(move: string, index: number) {
 }
 
 function setMode(nextMode: PracticeMode) {
-  store.mode = nextMode
   board.value?.setMode?.(nextMode)
 }
 
@@ -576,7 +575,7 @@ kbd {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.25rem;
-  font-size: 0.67rem;
+  font-size: 0.75rem;
 }
 .move-list {
   display: flex;
@@ -628,13 +627,16 @@ kbd {
   }
   .mode-selector {
     width: 100%;
+    flex-wrap: wrap;
     justify-content: space-between;
   }
   .mode-options {
     flex: 1;
   }
   .mode-option {
+    min-width: 0;
     flex: 1;
+    padding-inline: 0.3rem;
   }
   .app-layout {
     display: flex;
@@ -663,6 +665,9 @@ kbd {
     align-items: flex-start;
     flex-direction: column;
     gap: var(--space-2);
+  }
+  .replay-toolbar {
+    flex-wrap: wrap;
   }
 }
 </style>

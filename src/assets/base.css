@@ -3,7 +3,7 @@
   --surface: #ffffff;
   --surface-muted: #edf2f8;
   --text: #172234;
-  --text-muted: #66758a;
+  --text-muted: #586679;
   --border: #d8e0eb;
   --accent: #2463d4;
   --accent-strong: #184da9;
@@ -29,7 +29,6 @@
   --space-8: 2rem;
   --shadow-sm: 0 1px 2px rgb(22 42 73 / 0.06);
   --shadow-md: 0 10px 30px rgb(22 42 73 / 0.09);
-  --focus-ring: 0 0 0 3px rgb(36 99 212 / 0.24);
   color: var(--text);
   background: var(--bg);
   font-family:
@@ -109,8 +108,8 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 [tabindex]:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
 }
 
 button:disabled,
@@ -151,4 +150,16 @@ select {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* The board library's coordinates are 8px on a phone, and too pale on the dark squares. */
+.board-frame coords {
+  font-size: 12px;
+}
+
+.board-frame .orientation-white .files coord:nth-child(odd),
+.board-frame .orientation-white .ranks coord:nth-child(even),
+.board-frame .orientation-black .files coord:nth-child(even),
+.board-frame .orientation-black .ranks coord:nth-child(odd) {
+  color: #fff;
 }

@@ -58,7 +58,7 @@ describe('repertoire store integrity', () => {
     const store = useRepertoireStore()
     const bundled = JSON.parse(readFileSync(resolve(process.cwd(), 'public/repertoire.json'), 'utf8'))
     expect(store.importRepertoire(bundled)).toBe(true)
-    expect(store.loadError).toBe(null)
+    expect(store.importError).toBe(null)
   })
 
   it('rejects corrupt imports without overwriting an existing repertoire', () => {
@@ -68,7 +68,7 @@ describe('repertoire store integrity', () => {
 
     expect(store.importRepertoire({ white: { e4: { definitelyNotSan: {} } }, black: {} })).toBe(false)
     expect(JSON.stringify(store.repertoire)).toBe(before)
-    expect(store.loadError).toContain('legal SAN')
+    expect(store.importError).toContain('legal SAN')
   })
 
   it('treats name as metadata rather than a playable move', () => {
@@ -113,6 +113,15 @@ describe('repertoire store integrity', () => {
       color: 'black',
       path: ['Nf3', 'Nf6', 'g3', 'g6', 'Bg2', 'Bg7'],
     })
+  })
+
+  it('keeps a copy of a stored repertoire that it cannot read', async () => {
+    localStorage.setItem(REPERTOIRE_STORAGE_KEY, '{"white": {"e4": ')
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => starter }))
+    const store = useRepertoireStore()
+    await store.loadRepertoire()
+    store.addMoveToRepertoire([], 'd4')
+    expect(localStorage.getItem(`${REPERTOIRE_STORAGE_KEY}-unreadable`)).toBe('{"white": {"e4": ')
   })
 
   it('reports storage failures without throwing', () => {

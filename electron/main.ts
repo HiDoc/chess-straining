@@ -25,7 +25,7 @@ function createWindow() {
     icon: nodePath.join(path || './public', 'electron-vite.svg'),
     fullscreen: true,
     webPreferences: {
-      preload: nodePath.join(__dirname, 'preload.js'),
+      preload: nodePath.join(__dirname, 'preload.mjs'),
       nodeIntegration: true,
       contextIsolation: false, // For simplicity in this standalone app, but consider true for security
     },
@@ -52,7 +52,7 @@ ipcMain.handle('save-repertoire', async (event, { data, fileName }) => {
   })
 
   if (!canceled && filePath) {
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2))
+    fs.writeFileSync(filePath, data)
     return true
   }
   return false

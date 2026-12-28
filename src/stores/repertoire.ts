@@ -146,6 +146,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
   const isLoading = computed(() => loading.value)
   const isLoaded = ref(false)
   const loadError = ref<string | null>(null)
+  const importError = ref<string | null>(null)
   const saveError = ref<string | null>(null)
   const fenMap = ref<FenIndex>({ white: {}, black: {} })
   const sessionId = ref(0)
@@ -193,10 +194,11 @@ export const useRepertoireStore = defineStore('repertoire', () => {
   function importRepertoire(data: unknown): boolean {
     const result = validateRepertoire(data)
     if (!result.data) {
-      loadError.value = result.error ?? 'Invalid repertoire'
+      importError.value = result.error ?? 'Invalid repertoire'
       return false
     }
     applyValidatedData(result.data)
+    importError.value = null
     loadError.value = null
     return true
   }
@@ -231,6 +233,8 @@ export const useRepertoireStore = defineStore('repertoire', () => {
             }
             sourceError = result.error ?? 'Stored repertoire is invalid'
           }
+          // The next save replaces what is stored, so keep what could not be read.
+          storage?.setItem(`${REPERTOIRE_STORAGE_KEY}-unreadable`, stored)
         }
       } catch (error) {
         sourceError = `Could not read stored repertoire: ${errorMessage(error)}`
@@ -375,6 +379,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     isLoading,
     isLoaded,
     loadError,
+    importError,
     saveError,
     sessionId,
     loadRepertoire,

@@ -74,15 +74,12 @@
     </div>
     <div v-if="isExpanded && hasVisibleChildren" class="children" role="group">
       <RepertoireTreeNode
-        v-for="(childMoves, childMove) in children"
-        v-show="
-          childMove !== 'name' && childMatches(String(childMove), childMoves as RepertoireMove)
-        "
+        v-for="[childMove, childNode] in childEntries"
         :key="childMove"
-        :move="String(childMove)"
-        :children="childMoves as RepertoireMove"
+        :move="childMove"
+        :children="childNode"
         :depth="depth + 1"
-        :path="[...path, String(childMove)]"
+        :path="[...path, childMove]"
         :current-line="currentLine"
         :filter-query="filterQuery"
         @delete-move="$emit('deleteMove', $event)"
@@ -115,7 +112,9 @@ const emit = defineEmits<{
 const isExpanded = ref(false)
 const positionButton = ref<HTMLButtonElement | null>(null)
 const childEntries = computed(() =>
-  Object.entries(props.children).filter(([key, value]) => key !== 'name' && isMoveNode(value)),
+  Object.entries(props.children).filter(
+    (entry): entry is [string, RepertoireMove] => entry[0] !== 'name' && isMoveNode(entry[1]),
+  ),
 )
 const query = computed(() => props.filterQuery.trim().toLocaleLowerCase())
 function isMoveNode(value: unknown): value is RepertoireMove {
@@ -133,14 +132,9 @@ function branchMatches(moveName: string, node: RepertoireMove): boolean {
       childMove !== 'name' && isMoveNode(childNode) && branchMatches(childMove, childNode),
   )
 }
-function childMatches(childMove: string, childNode: RepertoireMove): boolean {
-  return branchMatches(childMove, childNode)
-}
 const isVisible = computed(() => branchMatches(props.move, props.children))
 const hasVisibleChildren = computed(() =>
-  childEntries.value.some(
-    ([childMove, childNode]) => isMoveNode(childNode) && branchMatches(childMove, childNode),
-  ),
+  childEntries.value.some(([childMove, childNode]) => branchMatches(childMove, childNode)),
 )
 const isOnCurrentPath = computed(() =>
   props.path.every((value, index) => props.currentLine[index] === value),
@@ -244,7 +238,7 @@ async function handlePositionKeydown(event: KeyboardEvent) {
   align-items: center;
   gap: 0.55rem;
   flex: 1;
-  min-width: 0;
+  min-width: 6.25rem;
   min-height: 2.5rem;
   padding: 0.45rem 0.55rem;
   border: 0;
@@ -292,9 +286,9 @@ async function handlePositionKeydown(event: KeyboardEvent) {
 }
 .tree-action {
   display: grid;
-  width: 2.25rem;
+  width: 1.9rem;
   min-height: 2.25rem;
-  padding: 0.35rem;
+  padding: 0.35rem 0;
   place-items: center;
   border: 0;
   border-radius: 0.35rem;
@@ -321,7 +315,7 @@ async function handlePositionKeydown(event: KeyboardEvent) {
 }
 .expand-button {
   display: grid;
-  width: 2.25rem;
+  width: 1.9rem;
   height: 2.25rem;
   place-items: center;
   border: 0;
@@ -347,6 +341,12 @@ async function handlePositionKeydown(event: KeyboardEvent) {
   margin: 0.1rem 0 0.1rem 0.95rem;
   padding-left: 0.55rem;
   border-left: 1px solid var(--border, #d8e0ea);
+}
+/* Only a choice of moves is indented, so that a long line stays inside the panel. */
+.children:not(:has(> .tree-node + .tree-node)) {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
 }
 @media (max-width: 540px) {
   .node-actions {

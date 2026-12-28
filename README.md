@@ -12,6 +12,12 @@ Choose a saved line from the repertoire tree, then use the mode selector:
 
 Repertoire changes are saved in the browser under the `chess-repertoire` local-storage key. Use the repertoire panel's JSON import and export actions for backups or for moving a repertoire between browsers. The bundled starter repertoire is [public/repertoire.json](public/repertoire.json).
 
+### Engine advice
+
+In Replay and Edit, the **Stockfish advice** switch shows a score from White's side and the best move for the position. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
+
+It runs [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2, the lite single-threaded build, from `public/engine/`. Stockfish is licensed under the GPL-3.0 (`public/engine/COPYING.txt`), which applies if you distribute the app.
+
 ## Project setup
 
 ```sh
@@ -30,3 +36,11 @@ Run the unit tests with:
 ```sh
 npm run test:unit
 ```
+
+Look for UI problems with:
+
+```sh
+npm run ui:audit
+```
+
+It builds the app, opens its main screens in Chrome (desktop and phone, light and dark, and with text at 200%), and measures them against Apple's [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines): control and text sizes, contrast, names for VoiceOver, keyboard focus, covered or cut-off content, prominent buttons and Reduce Motion. It exits with an error when a minimum is missed. Set `CHROME_PATH` if Chrome is not found.

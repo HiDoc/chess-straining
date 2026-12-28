@@ -14,9 +14,10 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "type-check:build": "vue-tsc --build --force tsconfig.build.json",
-    "lint:oxlint": "oxlint . --fix -D correctness --ignore-path .gitignore",
+    "lint:oxlint": "oxlint src electron scripts --fix -D correctness",
     "lint:eslint": "eslint . --fix",
     "lint": "run-s lint:*",
+    "ui:audit": "node scripts/ui-audit/run.mjs",
     "format": "prettier --write src/",
     "electron:build": "npm run build && electron-builder",
     "electron:build:win": "npm run build && electron-builder --win"

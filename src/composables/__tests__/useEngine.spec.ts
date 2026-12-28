@@ -1,0 +1,135 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { effectScope, nextTick, ref, type EffectScope } from 'vue'
+import { useEngine } from '../useEngine'
+
+const WHITE_TO_MOVE = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+const BLACK_TO_MOVE = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
+
+class FakeWorker {
+  static all: FakeWorker[] = []
+  onmessage: ((event: { data: string }) => void) | null = null
+  onerror: (() => void) | null = null
+  postMessage = vi.fn()
+  terminate = vi.fn()
+  constructor(public url: URL) {
+    FakeWorker.all.push(this)
+  }
+  say(...lines: string[]) {
+    lines.forEach((data) => this.onmessage?.({ data }))
+  }
+}
+
+describe('useEngine', () => {
+  let scope: EffectScope
+  const fen = ref<string | null>(null)
+
+  beforeEach(() => {
+    FakeWorker.all = []
+    fen.value = null
+    vi.stubGlobal('Worker', FakeWorker)
+    scope = effectScope()
+  })
+
+  afterEach(() => {
+    scope.stop()
+    vi.unstubAllGlobals()
+  })
+
+  async function startOn(position: string) {
+    const engine = scope.run(() => useEngine(fen))
+    if (!engine) throw new Error('The scope is not active')
+    fen.value = position
+    await nextTick()
+    return { ...engine, worker: FakeWorker.all[0] }
+  }
+
+  it('loads nothing until it has a position', () => {
+    scope.run(() => useEngine(fen))
+    expect(FakeWorker.all).toHaveLength(0)
+  })
+
+  it('gives the score and the best move', async () => {
+    const { advice, worker } = await startOn(WHITE_TO_MOVE)
+    expect(worker.postMessage.mock.calls.flat()).toEqual([
+      `position fen ${WHITE_TO_MOVE}`,
+      'go movetime 500',
+    ])
+    worker.say('info depth 9 score cp 33 nodes 10 pv g1f3', 'bestmove g1f3 ponder d7d5')
+    expect(advice.value).toEqual({ score: '+0.33', move: 'Nf3' })
+  })
+
+  it("scores from White's side when Black is to move", async () => {
+    const { advice, worker } = await startOn(BLACK_TO_MOVE)
+    worker.say('info depth 9 score cp 40 pv e7e5', 'bestmove e7e5')
+    expect(advice.value).toEqual({ score: '-0.40', move: 'e5' })
+
+    fen.value = WHITE_TO_MOVE
+    await nextTick()
+    worker.say('info depth 9 score mate -3 pv g1f3', 'bestmove g1f3')
+    expect(advice.value?.score).toBe('#-3')
+  })
+
+  it('ignores scores that are only a bound', async () => {
+    const { advice, worker } = await startOn(WHITE_TO_MOVE)
+    worker.say(
+      'info depth 9 score cp 33 nodes 10 pv g1f3',
+      'info depth 10 score cp 90 lowerbound nodes 20 pv g1f3',
+      'bestmove g1f3',
+    )
+    expect(advice.value?.score).toBe('+0.33')
+  })
+
+  it('drops the answer to a position that was left', async () => {
+    const { advice, worker } = await startOn(WHITE_TO_MOVE)
+    fen.value = BLACK_TO_MOVE
+    await nextTick()
+    expect(worker.postMessage).toHaveBeenLastCalledWith('stop')
+
+    worker.say('bestmove g1f3')
+    expect(advice.value).toBe(null)
+    expect(worker.postMessage).toHaveBeenCalledWith(`position fen ${BLACK_TO_MOVE}`)
+
+    worker.say('info depth 9 score cp -20 pv c7c5', 'bestmove c7c5')
+    expect(advice.value).toEqual({ score: '+0.20', move: 'c5' })
+  })
+
+  it('has no move to suggest in a finished game', async () => {
+    const { advice, worker } = await startOn('7k/6Q1/6K1/8/8/8/8/8 b - - 0 1')
+    worker.say('info depth 0 score mate 0', 'bestmove (none)')
+    expect(advice.value?.move).toBe(null)
+  })
+
+  it('frees the engine when it is switched off, and starts a new one after', async () => {
+    const { worker } = await startOn(WHITE_TO_MOVE)
+    fen.value = null
+    await nextTick()
+    expect(worker.terminate).toHaveBeenCalled()
+
+    fen.value = WHITE_TO_MOVE
+    await nextTick()
+    expect(FakeWorker.all[1].postMessage).toHaveBeenCalledWith('go movetime 500')
+  })
+
+  it('reports an engine that never answers, but not one that is slow to finish', async () => {
+    vi.useFakeTimers()
+    const { failed, worker } = await startOn(WHITE_TO_MOVE)
+    worker.say('info depth 1 score cp 10 pv g1f3')
+    vi.advanceTimersByTime(60_000)
+    expect(failed.value).toBe(false)
+
+    fen.value = null
+    await nextTick()
+    fen.value = WHITE_TO_MOVE
+    await nextTick()
+    vi.advanceTimersByTime(30_000)
+    expect(failed.value).toBe(true)
+    vi.useRealTimers()
+  })
+
+  it('reports an engine that fails', async () => {
+    const { failed, worker } = await startOn(WHITE_TO_MOVE)
+    worker.onerror?.()
+    expect(failed.value).toBe(true)
+    expect(worker.terminate).toHaveBeenCalled()
+  })
+})

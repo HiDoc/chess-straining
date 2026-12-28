@@ -61,7 +61,7 @@ npm run lint
 - ✅ vue3-chessboard for interactive chess board display
 - ✅ chess.js for game logic, move validation, and position management
 - ✅ Support for board orientation (white/black perspective)
-- ✅ Automatic promotion to queen for pawn moves
+- ✅ Promotion to the piece chosen on the board
 - ✅ Move highlighting and visual feedback
 
 ### Core Components Structure

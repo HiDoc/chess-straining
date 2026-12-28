@@ -35,7 +35,7 @@ export function useChessGame() {
   function makeMove(from: string, to: string, promotion = 'q'): Move | null {
     try {
       return game.value.move({ from, to, promotion })
-    } catch (e) {
+    } catch {
       return null
     }
   }
@@ -48,7 +48,7 @@ export function useChessGame() {
   function makeMoveByNotation(notation: string): Move | null {
     try {
       return game.value.move(notation)
-    } catch (e) {
+    } catch {
       return null
     }
   }

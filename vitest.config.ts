@@ -9,6 +9,8 @@ export default defineConfig((env) => mergeConfig(
       environment: 'jsdom',
       exclude: [...configDefaults.exclude, 'e2e/**'],
       root: fileURLToPath(new URL('./', import.meta.url)),
+      // Node 25+ has its own localStorage global, unusable without a file, which hides jsdom's.
+      poolOptions: { forks: { execArgv: ['--no-experimental-webstorage'] } },
     },
   }),
 ))
