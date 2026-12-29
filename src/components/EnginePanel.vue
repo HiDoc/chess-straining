@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import SwitchHeading from './SwitchHeading.vue'
-import { MOVE_COUNTS, THINKING_TIMES } from '../composables/engineSettings'
+import { MOVE_COUNTS, NO_LIMIT, THINKING_TIMES } from '../composables/engineSettings'
 import { displayMove, numberedMoves } from '../composables/notation'
 import { useEngineStore } from '../stores/engine'
 import { useRepertoireStore } from '../stores/repertoire'
@@ -43,7 +43,7 @@ const isConfiguring = ref(false)
         Thinking time
         <select v-model="engine.settings.thinkingMs">
           <option v-for="time in THINKING_TIMES" :key="time" :value="time">
-            {{ time / 1000 }} s
+            {{ time === NO_LIMIT ? 'No limit' : `${time / 1000} s` }}
           </option>
         </select>
       </label>
@@ -55,18 +55,21 @@ const isConfiguring = ref(false)
       </label>
     </div>
 
-    <div v-if="engine.isAdviceOn" class="advice" role="status">
-      <p v-if="engine.failed">The engine could not start.</p>
-      <p v-else-if="!engine.advice">Thinking…</p>
-      <p v-else-if="!engine.advice.length">No legal move in this position.</p>
-      <ol v-else>
-        <li v-for="{ line, score } in engine.advice" :key="line[0]">
-          <strong>{{ displayMove(line[0]) }}</strong> <span>{{ score }}</span>
-          <p v-if="line.length > 1" class="continuation">
-            {{ numberedMoves(line, store.currentLine.length) }}
-          </p>
-        </li>
-      </ol>
+    <div v-if="engine.isAdviceOn" class="advice">
+      <p v-if="engine.failed" role="status">The engine could not start.</p>
+      <p v-else-if="!engine.advice" role="status">Thinking…</p>
+      <p v-else-if="!engine.advice.length" role="status">No legal move in this position.</p>
+      <template v-else>
+        <p>Depth {{ engine.depth }}</p>
+        <ol>
+          <li v-for="{ line, score } in engine.advice" :key="line[0]">
+            <strong>{{ displayMove(line[0]) }}</strong> <span>{{ score }}</span>
+            <p v-if="line.length > 1" class="continuation">
+              {{ numberedMoves(line, store.currentLine.length) }}
+            </p>
+          </li>
+        </ol>
+      </template>
     </div>
   </section>
 </template>

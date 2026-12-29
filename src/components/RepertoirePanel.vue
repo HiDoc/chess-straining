@@ -56,7 +56,7 @@
       </div>
       <RepertoireTree
         @delete-move="pendingDeletePath = $event"
-        @add-response="openAddMove"
+        @add-move="openAddMove"
         @navigate="navigateToPosition"
         @edit-note="openNote"
       />
@@ -70,7 +70,7 @@
     <AppDialog
       v-if="isEditing"
       v-model="newMove"
-      title="Add response"
+      title="Add move"
       help="Enter a legal move from the selected position."
       label="Move"
       :placeholder="`e4, ${displayMove('Nf3')}, O-O`"
@@ -161,8 +161,8 @@ function navigateToPosition(path: string[]) {
   if (repertoireStore.mode === 'train') emit('train-from', path)
   else repertoireStore.navigateToPosition(path, selectedColor.value)
 }
-function openAddMove(path: string[]) {
-  editingPath.value = [...path]
+function openAddMove() {
+  editingPath.value = [...repertoireStore.currentLine]
   newMove.value = ''
   formError.value = ''
   isEditing.value = true

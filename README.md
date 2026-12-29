@@ -8,7 +8,7 @@ Choose a saved line from the repertoire tree, then use the mode selector:
 
 - **Replay** steps through a line without changing it. Use the first, previous, next, and last controls, click a move, or use `←`, `→`, `Home`, and `End` when focus is outside a form control.
 - **Train** checks your moves against a line, and goes on where you left it when you come back from another mode. A wrong move is put back. **Hint** circles the piece to move, then **Solution** shows the move and counts as a mistake. **Cancel opponent move** asks for another reply, and never brings back one you cancelled in that position.
-- **Edit** lets you play moves to extend the current repertoire.
+- **Edit** lets you play moves to extend the current repertoire. Outside Train, **Add move** above the tree adds one from the keyboard, after the selected move.
 - **Explore** lets you play any move for both sides without saving it. **Add this line to the repertoire** keeps the moves up to the position on the board; **Back to the starting point** drops them.
 
 ### Training sessions
@@ -19,11 +19,13 @@ To work on one branch, click a move in the repertoire while in Train, or use **T
 
 Repertoire changes are saved in the browser under the `chess-repertoire` local-storage key. Use the repertoire panel's JSON import and export actions for backups or for moving a repertoire between browsers. The bundled starter repertoire is [public/repertoire.json](public/repertoire.json).
 
+Drag the right edge of the repertoire panel to change its width, or use `←` and `→` when the edge has the focus; double-click it for the default width.
+
 ### Engine advice
 
 The **Evaluation bar** switch shows who is better beside the board, in every mode. It names no move, so it is available in Train too. It is off at every start.
 
-Outside Train, the **Stockfish advice** switch shows the best move for the position, how the game could go on, and the score from White's side. The cog beside it sets the thinking time (0.2 to 3 seconds) and how many moves are suggested (1 to 3); both are remembered. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
+Outside Train, the **Stockfish advice** switch shows the best move for the position, how the game could go on, and the score from White's side. The advice is updated as the search goes deeper, with the depth reached. The cog beside it sets the thinking time (0.5 to 60 seconds, or no limit: until the position changes or the engine is switched off) and how many moves are suggested (1 to 3); both are remembered. It is off at every start, is never available in Train, and never plays: the app still answers only with repertoire moves.
 
 The **Most played** switch compares what masters and all Lichess players (blitz, rapid and classical) play in the position, and marks the moves already in your lines. A dash means the database did not list the move. It is also off at every start and never available in Train. While it is on, the position on the board is sent to the [Lichess opening database](https://lichess.org/api#tag/Opening-Explorer), so it needs an internet connection.
 

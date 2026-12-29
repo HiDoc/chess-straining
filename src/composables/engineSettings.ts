@@ -1,8 +1,10 @@
-export const THINKING_TIMES = [200, 500, 1000, 3000] as const
+/** Search until the position changes or the engine is switched off. */
+export const NO_LIMIT = 0
+export const THINKING_TIMES = [500, 3000, 10_000, 60_000, NO_LIMIT] as const
 export const MOVE_COUNTS = [1, 2, 3] as const
 
 export interface EngineSettings {
-  /** Time spent on each position. */
+  /** Time spent on each position, or NO_LIMIT. */
   thinkingMs: number
   /** How many moves to suggest. */
   moves: number

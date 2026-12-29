@@ -98,21 +98,41 @@ describe('RepertoirePanel lines', () => {
 
     it('adds a response beside the ones already there, and goes to it', async () => {
       open({ e4: { e5: { Nf3: {} } } }, ['e4'])
-      await addMove('Add response to e4', 'c5')
+      await addMove('Add move after 1. e4', 'c5')
       expect(saved().white).toEqual({ e4: { e5: { Nf3: {} }, c5: {} } })
       expect(store.currentLine).toEqual(['e4', 'c5'])
     })
 
+    it('types a line move after move', async () => {
+      open({})
+      await addMove('Add first move', 'e4')
+      await addMove('Add move after 1. e4', 'e5')
+      await addMove('Add move after 1… e5', 'Nf3')
+      expect(saved().white).toEqual({ e4: { e5: { Nf3: {} } } })
+    })
+
+    it('is not offered in training, nor for a position outside the repertoire', async () => {
+      open({ e4: {} }, ['e4'])
+      const button = () => wrapper.findAll('button').find((item) => item.text().startsWith('Add'))
+      expect(button()?.element.disabled).toBe(false)
+      store.currentLine = ['e4', 'c5']
+      await flushPromises()
+      expect(button()?.element.disabled).toBe(true)
+      store.mode = 'train'
+      await flushPromises()
+      expect(button()).toBe(undefined)
+    })
+
     it('keeps the line below a move that is added again', async () => {
       open({ e4: { e5: { Nf3: {} } } }, ['e4'])
-      await addMove('Add response to e4', 'e5')
+      await addMove('Add move after 1. e4', 'e5')
       expect(saved().white).toEqual({ e4: { e5: { Nf3: {} } } })
     })
 
     it.each(['e4', 'Ke2', 'hello', 'name', ''])('refuses "%s" as an answer to e4', async (move) => {
       open({ e4: {} }, ['e4'])
       const before = JSON.stringify(store.repertoire)
-      await addMove('Add response to e4', move)
+      await addMove('Add move after 1. e4', move)
       expect(wrapper.find('.form-error').exists()).toBe(true)
       expect(JSON.stringify(store.repertoire)).toBe(before)
       expect(saved()).toBe(null)
@@ -120,7 +140,7 @@ describe('RepertoirePanel lines', () => {
 
     it('adds nothing when cancelled', async () => {
       open({ e4: {} }, ['e4'])
-      await click('Add response to e4')
+      await click('Add move after 1. e4')
       await wrapper.find('.dialog input').setValue('e5')
       await click('Cancel')
       expect(store.repertoire.white).toEqual({ e4: {} })
@@ -131,7 +151,7 @@ describe('RepertoirePanel lines', () => {
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('quota exceeded')
       })
-      await addMove('Add response to e4', 'e5')
+      await addMove('Add move after 1. e4', 'e5')
       expect(wrapper.text()).toContain('quota exceeded')
       expect(store.repertoire.white).toEqual({ e4: {} })
     })
@@ -219,7 +239,7 @@ describe('RepertoirePanel lines', () => {
   it('reads and shows French moves, and saves them in English', async () => {
     setFrenchNotation(true)
     open({ e4: { e5: {} } }, ['e4', 'e5'])
-    await addMove('Add response to e5', 'Cf3')
+    await addMove('Add move after 1… e5', 'Cf3')
     expect(saved().white).toEqual({ e4: { e5: { Nf3: {} } } })
     expect(wrapper.find('.feedback').text()).toBe('Added Cf3.')
     expect(wrapper.text()).toContain('Cf3')

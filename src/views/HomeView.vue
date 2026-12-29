@@ -4,6 +4,7 @@ import AppHeader from '../components/AppHeader.vue'
 import ChessBoard from '../components/ChessBoard.vue'
 import ControlsPanel from '../components/ControlsPanel.vue'
 import MoveList from '../components/MoveList.vue'
+import PanelResizer from '../components/PanelResizer.vue'
 import RepertoirePanel from '../components/RepertoirePanel.vue'
 import ToastNotification from '../components/ToastNotification.vue'
 import { useRepertoireStore, type SessionMode } from '../stores/repertoire'
@@ -15,6 +16,12 @@ const store = useRepertoireStore()
 const boardRef = ref<InstanceType<typeof ChessBoard> | null>(null)
 const toastRef = ref<InstanceType<typeof ToastNotification> | null>(null)
 const board = computed(() => boardRef.value)
+const panelWidth = ref<number | null>(null)
+const panelColumn = computed(() =>
+  panelWidth.value === null
+    ? undefined
+    : `clamp(13rem, ${panelWidth.value}px, var(--widest-panel))`,
+)
 
 const mode = computed(() => store.mode)
 /** Replay and Explore have a line to step through. */
@@ -123,9 +130,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
       @change-mode="setMode"
     />
 
-    <main class="app-layout">
+    <main class="app-layout" :style="{ '--panel-column': panelColumn }">
       <aside class="repertoire-slot" aria-label="Repertoire">
         <RepertoirePanel @train-from="board?.trainFrom($event)" />
+        <PanelResizer v-model="panelWidth" />
       </aside>
 
       <section class="board-region" aria-labelledby="opening-title">
@@ -254,9 +262,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   font-size: 0.78rem;
 }
 .app-layout {
+  /* Leaves 24rem for the board, and 18rem for the controls beside it. */
+  --widest-panel: calc(100vw - 42rem);
   display: grid;
   min-height: calc(100vh - var(--header-height));
-  grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr) minmax(15rem, 18rem);
+  grid-template-columns:
+    var(--panel-column, minmax(13rem, 18rem)) minmax(0, 1fr)
+    minmax(15rem, 18rem);
 }
 .repertoire-slot,
 .controls-slot {
@@ -265,6 +277,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   background: var(--surface);
 }
 .repertoire-slot {
+  position: relative;
   border-right: 1px solid var(--border);
 }
 .repertoire-slot :deep(.repertoire-panel) {
@@ -448,7 +461,8 @@ kbd {
 }
 @media (max-width: 1080px) {
   .app-layout {
-    grid-template-columns: minmax(13rem, 15.5rem) minmax(0, 1fr);
+    --widest-panel: calc(100vw - 24rem);
+    grid-template-columns: var(--panel-column, minmax(13rem, 15.5rem)) minmax(0, 1fr);
   }
   .controls-slot {
     grid-column: 2;

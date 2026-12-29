@@ -17,7 +17,7 @@ export const useEngineStore = defineStore('engine', () => {
   const isNeeded = computed(
     () => isBarOn.value || (isAdviceOn.value && repertoireStore.mode !== 'train'),
   )
-  const { advice, failed } = useEngine(useBoardFen(isNeeded), settings)
+  const { advice, depth, failed } = useEngine(useBoardFen(isNeeded), settings)
 
-  return { isBarOn, isAdviceOn, settings, advice, failed }
+  return { isBarOn, isAdviceOn, settings, advice, depth, failed }
 })

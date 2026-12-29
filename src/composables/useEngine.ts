@@ -1,6 +1,6 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 import { Chess } from 'chess.js'
-import type { EngineSettings } from './engineSettings'
+import { NO_LIMIT, type EngineSettings } from './engineSettings'
 
 const ENGINE_FILE = 'engine/stockfish-19-lite-single.js'
 /** An engine that cannot load its files stays silent, so silence this long counts as a failure. */
@@ -13,7 +13,7 @@ export interface Advice {
   line: string[]
 }
 
-/** Longer continuations are guesses at the short thinking times offered here. */
+/** Longer continuations are mostly guesses, and take too much room. */
 const LINE_LENGTH = 8
 
 function readScore(info: string, fen: string): string | null {
@@ -34,17 +34,19 @@ function toSan(fen: string, moves: string[]): string[] {
 
 /**
  * Stockfish's best moves in a position, best first; empty when no move is legal, null until known.
+ * They get better, and `depth` grows, for as long as the search goes on.
  * It runs, and uses memory, only while `fen` is not null.
  */
 export function useEngine(fen: Ref<string | null>, settings: Ref<EngineSettings>) {
   const advice = ref<Advice[] | null>(null)
+  const depth = ref(0)
   const failed = ref(false)
   let worker: Worker | null = null
   let searching = false
   let outdated = false
-  let lines: Advice[] = []
   let round: Advice[] = []
-  let roundDepth = ''
+  let roundDepth = 0
+  let roundLength = 0
   let startTimer: ReturnType<typeof setTimeout> | undefined
 
   function stop(): void {
@@ -73,10 +75,12 @@ export function useEngine(fen: Ref<string | null>, settings: Ref<EngineSettings>
   function search(): void {
     searching = true
     outdated = false
-    lines = []
+    round = []
+    roundLength = Math.min(settings.value.moves, new Chess(fen.value ?? undefined).moves().length)
+    const { thinkingMs } = settings.value
     worker?.postMessage(`setoption name MultiPV value ${settings.value.moves}`)
     worker?.postMessage(`position fen ${fen.value}`)
-    worker?.postMessage(`go movetime ${settings.value.thinkingMs}`)
+    worker?.postMessage(thinkingMs === NO_LIMIT ? 'go infinite' : `go movetime ${thinkingMs}`)
   }
 
   /**
@@ -90,15 +94,17 @@ export function useEngine(fen: Ref<string | null>, settings: Ref<EngineSettings>
       .trim()
       .split(' ')
       .slice(0, LINE_LENGTH)
-    const depth = info.match(/ depth (\d+)/)?.[1] ?? ''
+    const infoDepth = Number(info.match(/ depth (\d+)/)?.[1])
     const rank = Number(info.match(/ multipv (\d+)/)?.[1] ?? 1)
     if (rank === 1) {
       round = []
-      roundDepth = depth
+      roundDepth = infoDepth
     }
-    if (!score || !moves || depth !== roundDepth || rank !== round.length + 1) return
+    if (!score || !moves || infoDepth !== roundDepth || rank !== round.length + 1) return
     round = [...round, { score, line: toSan(position, moves) }]
-    if (round.length >= lines.length) lines = round
+    if (round.length < roundLength) return
+    advice.value = round
+    depth.value = roundDepth
   }
 
   function read(line: string): void {
@@ -109,7 +115,7 @@ export function useEngine(fen: Ref<string | null>, settings: Ref<EngineSettings>
     // Every search ends with one bestmove, also when it was stopped for a newer one.
     searching = false
     if (outdated) search()
-    else advice.value = lines
+    else advice.value ??= round
   }
 
   watch(
@@ -127,5 +133,5 @@ export function useEngine(fen: Ref<string | null>, settings: Ref<EngineSettings>
   )
   onScopeDispose(stop)
 
-  return { advice, failed }
+  return { advice, depth, failed }
 }

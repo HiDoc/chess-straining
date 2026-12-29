@@ -23,17 +23,6 @@
         <button
           type="button"
           class="tree-action"
-          :aria-label="`Add response to ${label}`"
-          :title="`Add response to ${label}`"
-          @click.stop="$emit('addResponse', path)"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="M8 3v10M3 8h10" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          class="tree-action"
           :aria-label="`${children.name ? 'Edit the' : 'Add a'} note on ${label}`"
           :title="`${children.name ? 'Edit the' : 'Add a'} note on ${label}`"
           @click.stop="$emit('editNote', path)"
@@ -85,7 +74,6 @@
         :current-line="currentLine"
         :filter-query="filterQuery"
         @delete-move="$emit('deleteMove', $event)"
-        @add-response="$emit('addResponse', $event)"
         @navigate-to-position="$emit('navigateToPosition', $event)"
         @edit-note="$emit('editNote', $event)"
       />
@@ -109,7 +97,6 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { currentLine: () => [], filterQuery: '' })
 const emit = defineEmits<{
   deleteMove: [path: string[]]
-  addResponse: [path: string[]]
   navigateToPosition: [path: string[]]
   editNote: [path: string[]]
 }>()

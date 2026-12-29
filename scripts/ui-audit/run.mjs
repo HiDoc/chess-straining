@@ -44,7 +44,7 @@ const SCREENS = {
   train: ['Train'],
   edit: ['Edit', 'Stockfish advice', 'Engine settings'],
   explore: ['Explore', 'Evaluation bar'],
-  'add dialog': ['Add response to e4'],
+  'add dialog': ['Add first move'],
   'delete dialog': ['Delete e4'],
 }
 const BROWSERS = [

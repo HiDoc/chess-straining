@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, type EffectScope } from 'vue'
+import { NO_LIMIT } from '../engineSettings'
 import { useEngine } from '../useEngine'
 
 const WHITE_TO_MOVE = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
@@ -103,6 +104,39 @@ describe('useEngine', () => {
 
     worker.say('info depth 9 score cp -20 pv c7c5', 'bestmove c7c5')
     expect(advice.value).toEqual([{ score: '+0.20', line: ['c5'] }])
+  })
+
+  it('shows every finished ranking, with its depth, while it goes on searching', async () => {
+    settings.value.moves = 2
+    const { advice, depth, worker } = await startOn(WHITE_TO_MOVE)
+    worker.say('info depth 9 multipv 1 score cp 35 pv e2e4')
+    expect(advice.value).toBe(null)
+    worker.say('info depth 9 multipv 2 score cp 30 pv g1f3')
+    expect(advice.value?.map(({ line }) => line[0])).toEqual(['e4', 'Nf3'])
+    expect(depth.value).toBe(9)
+
+    worker.say(
+      'info depth 10 multipv 1 score cp 40 pv g1f3',
+      'info depth 10 multipv 2 score cp 30 pv e2e4',
+    )
+    expect(advice.value?.map(({ line }) => line[0])).toEqual(['Nf3', 'e4'])
+    expect(depth.value).toBe(10)
+  })
+
+  it('does not wait for more moves than are legal', async () => {
+    settings.value.moves = 3
+    const { advice, worker } = await startOn('k7/8/1K6/8/8/8/8/7R b - - 0 1')
+    worker.say('info depth 9 multipv 1 score mate -1 pv a8b8')
+    expect(advice.value).toEqual([{ score: '#1', line: ['Kb8'] }])
+  })
+
+  it('searches without a limit until the position changes', async () => {
+    settings.value.thinkingMs = NO_LIMIT
+    const { worker } = await startOn(WHITE_TO_MOVE)
+    expect(worker.postMessage).toHaveBeenLastCalledWith('go infinite')
+    fen.value = BLACK_TO_MOVE
+    await nextTick()
+    expect(worker.postMessage).toHaveBeenLastCalledWith('stop')
   })
 
   it('ranks several moves, and searches again when a setting changes', async () => {

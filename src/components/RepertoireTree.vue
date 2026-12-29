@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import RepertoireTreeNode from './RepertoireTreeNode.vue'
-import { displayMove } from '../composables/notation'
-import { branchMatches, moveEntries } from '../composables/repertoireLines'
+import { displayMove, numberedMoves } from '../composables/notation'
+import { branchMatches, lineExists, moveEntries } from '../composables/repertoireLines'
 import { useRepertoireStore, type RepertoireMove } from '../stores/repertoire'
 
 const emit = defineEmits<{
   'delete-move': [path: string[]]
-  'add-response': [path: string[]]
+  'add-move': []
   navigate: [path: string[]]
   'edit-note': [path: string[]]
 }>()
@@ -19,6 +19,15 @@ const visibleRootMoves = computed(() => {
   const query = searchQuery.value.trim().toLocaleLowerCase()
   return rootMoves.value.filter(([move, node]) => branchMatches(move, node, query))
 })
+/** A move is added after the current one, which the tree highlights. */
+const addLabel = computed(() => {
+  const line = repertoireStore.currentLine
+  if (!line.length) return 'Add first move'
+  return `Add move after ${numberedMoves(line.slice(-1), line.length - 1)}`
+})
+const canAdd = computed(() =>
+  lineExists(repertoireStore.repertoire[selectedColor.value], repertoireStore.currentLine),
+)
 function countLeaves(node: RepertoireMove): number {
   const entries = moveEntries(node)
   if (!entries.length) return 0
@@ -44,13 +53,19 @@ const totalLines = computed(() => countLeaves(repertoireStore.repertoire[selecte
       <h3 id="tree-title">{{ selectedColor === 'white' ? 'White' : 'Black' }} lines</h3>
       <span class="tree-count">{{ totalLines }} {{ totalLines === 1 ? 'line' : 'lines' }}</span>
     </div>
+    <button
+      v-if="repertoireStore.mode !== 'train' && !repertoireStore.isLoading"
+      type="button"
+      class="add-button"
+      :disabled="!canAdd"
+      @click="emit('add-move')"
+    >
+      {{ addLabel }}
+    </button>
     <div v-if="repertoireStore.isLoading" class="empty-state">Loading repertoire…</div>
     <div v-else-if="rootMoves.length === 0" class="empty-state">
       <strong>No {{ selectedColor }} lines yet</strong
-      ><span>Add a response from a position to start this side of the repertoire.</span
-      ><button type="button" class="text-button" @click="emit('add-response', [])">
-        Add first move
-      </button>
+      ><span>Type a first move, or play one on the board in Edit mode.</span>
     </div>
     <div v-else-if="visibleRootMoves.length === 0" class="empty-state">
       <strong>No matching lines</strong><span>Try a different move or note.</span>
@@ -71,7 +86,6 @@ const totalLines = computed(() => countLeaves(repertoireStore.repertoire[selecte
         :current-line="repertoireStore.currentLine"
         :filter-query="searchQuery"
         @delete-move="emit('delete-move', $event)"
-        @add-response="emit('add-response', $event)"
         @navigate-to-position="emit('navigate', $event)"
         @edit-note="emit('edit-note', $event)"
       />
@@ -131,15 +145,20 @@ const totalLines = computed(() => countLeaves(repertoireStore.repertoire[selecte
   color: var(--text, #172033);
   font-size: 0.9rem;
 }
-.text-button {
-  min-height: 2rem;
-  justify-self: center;
-  margin-top: 0.35rem;
-  border: 0;
+.add-button {
+  width: 100%;
+  min-height: 2.45rem;
+  margin-bottom: 0.5rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.45rem;
   background: transparent;
-  color: var(--accent, #2563eb);
+  color: var(--accent);
   cursor: pointer;
   font: inherit;
+  font-size: 0.78rem;
   font-weight: 700;
+}
+.add-button:hover:enabled {
+  background: var(--accent-soft);
 }
 </style>
