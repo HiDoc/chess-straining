@@ -50,6 +50,11 @@ describe('RepertoirePanel lines', () => {
     return { white, black }
   }
 
+  it('gives the depth in full moves', () => {
+    open({ e4: { e5: { Nf3: {} } } })
+    expect(wrapper.find('.panel-footer').text()).toContain('Depth 2')
+  })
+
   describe('adding', () => {
     it('adds the first move of an empty repertoire', async () => {
       open({})

@@ -95,6 +95,11 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     fenMap.value = map
   }
 
+  /** White, unless only Black has lines. */
+  function sideWithLines({ white, black }: RepertoireData): RepertoireColor {
+    return !getMoveKeys(white).length && getMoveKeys(black).length ? 'black' : 'white'
+  }
+
   function applyValidatedData(data: RepertoireData) {
     repertoire.value = cloneRepertoire(data)
     updateFenMap()
@@ -123,6 +128,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
         const stored = library.load()
         if (stored) {
           applyValidatedData(stored)
+          currentColor.value = sideWithLines(stored)
           return true
         }
       } catch (error) {
@@ -175,9 +181,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     applyValidatedData(data)
     loadError.value = null
     saveError.value = null
-    const other = currentColor.value === 'white' ? 'black' : 'white'
-    const isOtherUsed = !getMoveKeys(data[currentColor.value]).length && getMoveKeys(data[other]).length
-    navigateToPosition([], isOtherUsed ? other : currentColor.value)
+    navigateToPosition([], sideWithLines(data))
   }
 
   function getRandomOpponentMove(): string | null {

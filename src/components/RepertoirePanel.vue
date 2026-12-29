@@ -20,7 +20,7 @@
         >
       </div>
     </header>
-    <div class="panel-content">
+    <div ref="content" class="panel-content">
       <RepertoireLibrary @feedback="showFeedback" />
       <div
         v-if="feedback"
@@ -87,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Chess } from 'chess.js'
 import AppDialog from './AppDialog.vue'
 import RepertoireLibrary from './RepertoireLibrary.vue'
@@ -118,7 +118,22 @@ const currentRepertoire = computed(() => repertoireStore.repertoire[selectedColo
 function getDepth(node: RepertoireMove, depth = 0): number {
   return Math.max(depth, ...moveEntries(node).map(([, child]) => getDepth(child, depth + 1)))
 }
-const maxDepth = computed(() => getDepth(currentRepertoire.value))
+/** In full moves: a move of White and the answer count as one. */
+const maxDepth = computed(() => Math.ceil(getDepth(currentRepertoire.value) / 2))
+const content = ref<HTMLElement | null>(null)
+/** Keep the current move in the upper half of the panel, with what follows it in view. */
+watch(
+  () => [...repertoireStore.currentLine],
+  () => {
+    const panel = content.value
+    const row = panel?.querySelector('[aria-current="location"]')
+    if (!panel || !row) return
+    const top = row.getBoundingClientRect().top - panel.getBoundingClientRect().top
+    // Scrolls the panel alone: scrollIntoView would also move the page on a phone.
+    if (top < 0 || top > panel.clientHeight / 2) panel.scrollTop += top - panel.clientHeight / 3
+  },
+  { flush: 'post' },
+)
 function switchToColor(color: Color) {
   if (repertoireStore.currentColor !== color) repertoireStore.startNewSession(color)
 }
@@ -322,6 +337,7 @@ h2 {
   min-height: 0;
   overflow-y: auto;
   padding: 1rem;
+  scroll-behavior: smooth;
 }
 .feedback {
   margin: 0.7rem 0;

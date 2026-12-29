@@ -189,22 +189,29 @@ describe('training', () => {
     expect(popup().text()).toContain('Line complete!')
   })
 
-  it('never brings back an opponent move that was cancelled', async () => {
+  it('brings back cancelled opponent moves only after all of them were seen', async () => {
     await open({ e4: { e5: { Nf3: {} }, c5: { Nf3: {} }, e6: { d4: {} } } })
     await click('Train')
-    const seen = new Set<string>()
+    const seen: string[] = []
     await play('e2e4')
-    for (let reply = 0; reply < 3; reply += 1) {
-      seen.add(store.currentLine[1])
-      const cancel = button('Cancel opponent move')
-      expect(cancel?.attributes('disabled') === undefined).toBe(reply < 2)
-      if (reply < 2) await click('Cancel opponent move')
+    for (let reply = 0; reply < 6; reply += 1) {
+      seen.push(store.currentLine[1])
+      expect(button('Cancel opponent move')?.attributes('disabled')).toBeUndefined()
+      await click('Cancel opponent move')
       vi.advanceTimersByTime(300)
       await flushPromises()
     }
-    expect([...seen].sort()).toEqual(['c5', 'e5', 'e6'])
+    expect(seen.slice(0, 3).sort()).toEqual(['c5', 'e5', 'e6'])
+    seen.forEach((move, index) => expect(move).not.toBe(seen[index + 1]))
     await play(store.currentLine[1] === 'e6' ? 'd2d4' : 'g1f3')
     expect(popup().exists()).toBe(true)
+  })
+
+  it('cannot cancel the only reply of the opponent', async () => {
+    await open({ e4: { e5: { Nf3: {} } } })
+    await click('Train')
+    await play('e2e4')
+    expect(button('Cancel opponent move')?.attributes('disabled')).toBeDefined()
   })
 
   it('shows the piece first, then the move', async () => {

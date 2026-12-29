@@ -7,7 +7,7 @@ Opening practice is a Vue 3 chess repertoire trainer. It keeps the board in the 
 Choose a saved line from the repertoire tree, then use the mode selector:
 
 - **Replay** steps through a line without changing it. Use the first, previous, next, and last controls, click a move, or use `←`, `→`, `Home`, and `End` when focus is outside a form control.
-- **Train** checks your moves against a line, and goes on where you left it when you come back from another mode. A wrong move is put back. **Hint** circles the piece to move, then **Solution** shows the move and counts as a mistake. **Cancel opponent move** asks for another reply, and never brings back one you cancelled in that position.
+- **Train** checks your moves against a line, and goes on where you left it when you come back from another mode. A wrong move is put back. **Hint** circles the piece to move, then **Solution** shows the move and counts as a mistake. **Cancel opponent move** asks for another reply, and brings back the ones you cancelled in that position only once you have been through them all.
 - **Edit** lets you play moves to extend the current repertoire. Outside Train, **Add move** above the tree adds one from the keyboard, after the selected move.
 - **Explore** lets you play any move for both sides without saving it. **Add this line to the repertoire** keeps the moves up to the position on the board; **Back to the starting point** drops them.
 
@@ -19,7 +19,7 @@ To work on one branch, click a move in the repertoire while in Train, or use **T
 
 ### Several repertoires
 
-The list at the top of the repertoire panel opens a repertoire; training, the tree and the notes are about the open one. **Import** takes one or several files and adds each under its file name. When a name is already there, choose whether to replace that repertoire or keep both. **Export** saves the open repertoire; **Export all** saves every repertoire in one backup file, which **Import** also reads.
+The list at the top of the repertoire panel opens a repertoire; training, the tree and the notes are about the open one. It opens on White's side, or on Black's when only Black has lines. **Import** takes one or several files and adds each under its file name. When a name is already there, choose whether to replace that repertoire or keep both. **Export** saves the open repertoire; **Export all** saves every repertoire in one backup file, which **Import** also reads.
 
 Changes are saved in the browser's local storage, each repertoire under its own `repertoire:<id>` key, so export a backup before clearing the browser's data or to move to another computer. A repertoire from before there could be several becomes "My repertoire"; its old `chess-repertoire` key is left as a backup. A new user starts with [public/repertoire.json](public/repertoire.json).
 

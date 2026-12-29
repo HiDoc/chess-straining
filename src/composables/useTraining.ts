@@ -76,12 +76,7 @@ export function useTraining(
     const isReplyShown = isPlayerTurn.value && path.length > (run.value?.start ?? 0)
     if (!session.isTrainingMode.value || !isReplyShown) return []
     const before = path.slice(0, -1)
-    return draw.remaining.filter(
-      (line) =>
-        startsWith(line, before) &&
-        !startsWith(line, path) &&
-        !cancelled.value.includes(lineKey(line.slice(0, path.length))),
-    )
+    return draw.remaining.filter((line) => startsWith(line, before) && !startsWith(line, path))
   })
   const canCancelOpponent = computed(() => otherReplies.value.length > 0)
 
@@ -220,8 +215,16 @@ export function useTraining(
   }
 
   function cancelOpponentMove(): void {
-    const lines = otherReplies.value
-    if (!lines.length || !run.value) return
+    const others = otherReplies.value
+    if (!others.length || !run.value) return
+    const replyKey = (line: string[]) => lineKey(line.slice(0, store.currentLine.length))
+    let lines = others.filter((line) => !cancelled.value.includes(replyKey(line)))
+    if (!lines.length) {
+      // Every reply was cancelled: they all come back, except the one on the board.
+      const keys = others.map(replyKey)
+      cancelled.value = cancelled.value.filter((key) => !keys.includes(key))
+      lines = others
+    }
     const line = lines[Math.floor(Math.random() * lines.length)]
     stop()
     cancelled.value.push(lineKey(store.currentLine))

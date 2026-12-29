@@ -90,6 +90,14 @@ describe('library', () => {
     store.openRepertoire(library.add('Two', TWO))
     expect(store.currentLine).toEqual([])
     expect(store.currentColor).toBe('black')
+    expect((await start()).store.currentColor).toBe('black')
+  })
+
+  it('opens on the side of White when both sides have lines', async () => {
+    const { store, library } = await start()
+    store.openRepertoire(library.add('Two', TWO))
+    store.openRepertoire(library.add('Both', { white: { e4: {} }, black: { d4: {} } }))
+    expect(store.currentColor).toBe('white')
   })
 
   it('changes nothing when a repertoire cannot be read', async () => {
