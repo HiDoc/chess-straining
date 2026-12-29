@@ -13,11 +13,15 @@ Choose a saved line from the repertoire tree, then use the mode selector:
 
 ### Training sessions
 
-**Train a random line** draws from the lines that are left. At the end of each line, choose whether to exclude it from the draw; when none is left, the session is complete and **Start again** puts them all back. This never changes the repertoire. Excluded lines are remembered in the browser, per color, until you start again or import a file.
+**Train a random line** draws from the lines that are left. At the end of each line, choose whether to exclude it from the draw; when none is left, the session is complete and **Start again** puts them all back. This never changes the repertoire. Excluded lines are remembered in the browser, per repertoire and color, until you start again or replace the repertoire.
 
 To work on one branch, click a move in the repertoire while in Train, or use **Train from here** in Replay: training starts from that position and draws only the lines after it, until you choose **Whole repertoire**.
 
-Repertoire changes are saved in the browser under the `chess-repertoire` local-storage key. Use the repertoire panel's JSON import and export actions for backups or for moving a repertoire between browsers. The bundled starter repertoire is [public/repertoire.json](public/repertoire.json).
+### Several repertoires
+
+The list at the top of the repertoire panel opens a repertoire; training, the tree and the notes are about the open one. **Import** takes one or several files and adds each under its file name. When a name is already there, choose whether to replace that repertoire or keep both. **Export** saves the open repertoire; **Export all** saves every repertoire in one backup file, which **Import** also reads.
+
+Changes are saved in the browser's local storage, each repertoire under its own `repertoire:<id>` key, so export a backup before clearing the browser's data or to move to another computer. A repertoire from before there could be several becomes "My repertoire"; its old `chess-repertoire` key is left as a backup. A new user starts with [public/repertoire.json](public/repertoire.json).
 
 Drag the right edge of the repertoire panel to change its width, or use `←` and `→` when the edge has the focus; double-click it for the default width.
 

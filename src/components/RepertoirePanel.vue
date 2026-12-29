@@ -21,24 +21,7 @@
       </div>
     </header>
     <div class="panel-content">
-      <div class="repertoire-actions">
-        <label class="action-button secondary-button"
-          ><span>{{ isImporting ? 'Importing…' : 'Import JSON' }}</span
-          ><input
-            ref="importInput"
-            type="file"
-            accept="application/json,.json"
-            :disabled="isImporting"
-            @change="importRepertoire" /></label
-        ><button
-          type="button"
-          class="action-button primary-button"
-          :disabled="isSaving || isExportingFile"
-          @click="openExport"
-        >
-          {{ isExportingFile ? 'Exporting…' : 'Export JSON' }}
-        </button>
-      </div>
+      <RepertoireLibrary @feedback="showFeedback" />
       <div
         v-if="feedback"
         class="feedback"
@@ -90,17 +73,6 @@
       @cancel="notePath = null"
     />
     <AppDialog
-      v-else-if="isExporting"
-      v-model="exportFileName"
-      title="Export repertoire"
-      label="File name"
-      placeholder="chess-repertoire"
-      :confirm-label="isExportingFile ? 'Exporting…' : 'Export'"
-      :is-busy="isExportingFile"
-      @confirm="confirmExport"
-      @cancel="cancelExport"
-    />
-    <AppDialog
       v-else-if="pendingDeletePath"
       title="Delete line?"
       :help="`This removes “${displayMove(pendingDeletePath[pendingDeletePath.length - 1])}” and every response below it.`"
@@ -118,16 +90,14 @@
 import { computed, ref } from 'vue'
 import { Chess } from 'chess.js'
 import AppDialog from './AppDialog.vue'
+import RepertoireLibrary from './RepertoireLibrary.vue'
 import RepertoireTree from './RepertoireTree.vue'
 import { isMoveNode, moveEntries, startsWith } from '../composables/repertoireLines'
 import { displayMove, readMove } from '../composables/notation'
-import { saveJsonFile } from '../composables/saveJsonFile'
 import { useRepertoireStore, type RepertoireMove } from '../stores/repertoire'
-import { useTrainingDraw } from '../stores/trainingDraw'
 
 /** In training, choosing a position trains the lines that go on from it. */
 const emit = defineEmits<{ 'train-from': [path: string[]] }>()
-const trainingDraw = useTrainingDraw()
 const repertoireStore = useRepertoireStore()
 const colors = ['white', 'black'] as const
 type Color = (typeof colors)[number]
@@ -136,18 +106,13 @@ const selectedColor = computed<Color>({
   set: (color) => switchToColor(color),
 })
 const isEditing = ref(false)
-const isExporting = ref(false)
-const isExportingFile = ref(false)
-const isImporting = ref(false)
 const isSaving = ref(false)
 const newMove = ref('')
 const note = ref('')
-const exportFileName = ref('')
 const editingPath = ref<string[]>([])
 const notePath = ref<string[] | null>(null)
 const pendingDeletePath = ref<string[] | null>(null)
 const formError = ref('')
-const importInput = ref<HTMLInputElement | null>(null)
 const feedback = ref<{ kind: 'success' | 'error'; message: string } | null>(null)
 const currentRepertoire = computed(() => repertoireStore.repertoire[selectedColor.value] ?? {})
 function getDepth(node: RepertoireMove, depth = 0): number {
@@ -282,61 +247,6 @@ function showFeedback(kind: 'success' | 'error', message: string) {
     if (feedback.value?.message === message) feedback.value = null
   }, 4500)
 }
-function openExport() {
-  exportFileName.value = `chess-repertoire-${new Date().toISOString().slice(0, 10)}`
-  isExporting.value = true
-}
-function cancelExport() {
-  if (!isExportingFile.value) {
-    isExporting.value = false
-    exportFileName.value = ''
-  }
-}
-async function confirmExport() {
-  const fileName =
-    `${exportFileName.value.trim() || 'chess-repertoire'}`.replace(/\.json$/i, '') + '.json'
-  const data = JSON.stringify(repertoireStore.repertoire, null, 2)
-  isExportingFile.value = true
-  try {
-    if (!(await saveJsonFile(data, fileName))) return
-    isExporting.value = false
-    exportFileName.value = ''
-    showFeedback('success', 'Repertoire exported.')
-  } catch {
-    showFeedback('error', 'Export failed. Please try again.')
-    isExporting.value = false
-  } finally {
-    isExportingFile.value = false
-  }
-}
-async function importRepertoire(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  isImporting.value = true
-  feedback.value = null
-  try {
-    const imported: unknown = JSON.parse(await file.text())
-    if (!repertoireStore.importRepertoire(imported))
-      throw new Error(repertoireStore.importError || 'invalid-format')
-    if (!repertoireStore.saveRepertoire())
-      throw new Error(repertoireStore.saveError || 'save-failed')
-    trainingDraw.forgetAll()
-    repertoireStore.navigateToPosition([], selectedColor.value)
-    showFeedback('success', 'Repertoire imported.')
-  } catch (error) {
-    showFeedback(
-      'error',
-      error instanceof Error && error.message !== 'save-failed'
-        ? error.message
-        : 'Could not import that repertoire.',
-    )
-  } finally {
-    isImporting.value = false
-    input.value = ''
-    importInput.value?.blur()
-  }
-}
 </script>
 
 <style scoped>
@@ -357,7 +267,6 @@ async function importRepertoire(event: Event) {
   border-bottom: 1px solid var(--border, #d8e0ea);
 }
 .heading-row,
-.repertoire-actions,
 .panel-footer {
   display: flex;
   align-items: center;
@@ -413,44 +322,6 @@ h2 {
   min-height: 0;
   overflow-y: auto;
   padding: 1rem;
-}
-.repertoire-actions {
-  align-items: stretch;
-  margin-bottom: 0.9rem;
-}
-.action-button {
-  min-height: 2.45rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border, #d8e0ea);
-  border-radius: 0.45rem;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.action-button:disabled {
-  cursor: wait;
-  opacity: 0.6;
-}
-.primary-button {
-  border-color: var(--accent, #2563eb);
-  background: var(--accent, #2563eb);
-  color: var(--on-accent, #fff);
-}
-.secondary-button {
-  background: var(--surface, #fff);
-  color: var(--text, #172033);
-}
-.repertoire-actions .action-button {
-  flex: 1;
-  text-align: center;
-}
-.secondary-button input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
 }
 .feedback {
   margin: 0.7rem 0;

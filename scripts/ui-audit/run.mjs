@@ -46,6 +46,7 @@ const SCREENS = {
   explore: ['Explore', 'Evaluation bar'],
   'add dialog': ['Add first move'],
   'delete dialog': ['Delete e4'],
+  'library dialog': ['New'],
 }
 const BROWSERS = [
   process.env.CHROME_PATH,

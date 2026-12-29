@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useRepertoireStore } from '../repertoire'
-import { EXCLUDED_STORAGE_KEY, useTrainingDraw } from '../trainingDraw'
+import { excludedLinesKey, useLibraryStore } from '../library'
+import { useTrainingDraw } from '../trainingDraw'
 
 const WHITE = { e4: { e5: { Nf3: {} }, c5: {} }, d4: {} }
 
@@ -45,6 +46,21 @@ describe('useTrainingDraw', () => {
     expect(useRepertoireStore().repertoire.white).toEqual(WHITE)
   })
 
+  it('remembers excluded lines for each repertoire', () => {
+    const library = useLibraryStore()
+    const store = useRepertoireStore()
+    const data = { white: WHITE, black: {} }
+    const [first, second] = [library.add('First', data), library.add('Second', data)]
+    store.openRepertoire(first)
+    useTrainingDraw().exclude(['d4'])
+    store.openRepertoire(second)
+    expect(left()).toContain('d4')
+    store.openRepertoire(first)
+    expect(left()).not.toContain('d4')
+    useTrainingDraw().forget(first)
+    expect(left()).toContain('d4')
+  })
+
   it('keeps to a branch, and restarts only that branch', () => {
     const draw = useTrainingDraw()
     draw.exclude(['d4'])
@@ -58,7 +74,7 @@ describe('useTrainingDraw', () => {
   })
 
   it.each(['{', '[]', '{"white":3}', '{"white":[1,null]}'])('survives stored %s', (stored) => {
-    localStorage.setItem(EXCLUDED_STORAGE_KEY, stored)
+    localStorage.setItem(excludedLinesKey(''), stored)
     open()
     expect(left()).toHaveLength(3)
   })

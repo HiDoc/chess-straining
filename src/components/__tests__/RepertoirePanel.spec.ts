@@ -3,50 +3,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import RepertoirePanel from '../RepertoirePanel.vue'
 import { setFrenchNotation } from '../../composables/notation'
-import { REPERTOIRE_STORAGE_KEY, useRepertoireStore } from '../../stores/repertoire'
-
-describe('RepertoirePanel export in Electron', () => {
-  let wrapper: VueWrapper
-  const invoke = vi.fn()
-
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    useRepertoireStore().importRepertoire({ white: { e4: {} }, black: {} })
-    vi.stubGlobal('process', { ...process, versions: { ...process.versions, electron: '39' } })
-    vi.stubGlobal('require', () => ({ ipcRenderer: { invoke } }))
-    wrapper = mount(RepertoirePanel)
-  })
-
-  afterEach(() => {
-    wrapper.unmount()
-    vi.unstubAllGlobals()
-  })
-
-  async function exportFile() {
-    await wrapper
-      .findAll('button')
-      .find((item) => item.text() === 'Export JSON')
-      ?.trigger('click')
-    await wrapper
-      .findAll('button')
-      .find((item) => item.text() === 'Export')
-      ?.trigger('click')
-    await flushPromises()
-  }
-
-  it('sends data that Electron can clone', async () => {
-    // Electron copies the message with the structured clone algorithm, which refuses Vue proxies.
-    invoke.mockImplementation(async (_channel, payload) => Boolean(structuredClone(payload)))
-    await exportFile()
-    expect(wrapper.find('.feedback').text()).toBe('Repertoire exported.')
-  })
-
-  it('does not report success when the save dialog is cancelled', async () => {
-    invoke.mockResolvedValue(false)
-    await exportFile()
-    expect(wrapper.text()).not.toContain('Repertoire exported.')
-  })
-})
+import { repertoireKey, useLibraryStore } from '../../stores/library'
+import { useRepertoireStore } from '../../stores/repertoire'
 
 describe('RepertoirePanel lines', () => {
   let wrapper: VueWrapper
@@ -85,13 +43,18 @@ describe('RepertoirePanel lines', () => {
     await click('Add move')
   }
 
-  const saved = () => JSON.parse(localStorage.getItem(REPERTOIRE_STORAGE_KEY) ?? 'null')
+  function saved() {
+    const stored = localStorage.getItem(repertoireKey(useLibraryStore().openId))
+    if (!stored) return null
+    const { white, black } = JSON.parse(stored)
+    return { white, black }
+  }
 
   describe('adding', () => {
     it('adds the first move of an empty repertoire', async () => {
       open({})
       await addMove('Add first move', 'e4')
-      expect(saved().white).toEqual({ e4: {} })
+      expect(saved()?.white).toEqual({ e4: {} })
       expect(wrapper.find('.feedback').text()).toBe('Added e4.')
       expect(wrapper.find('.dialog').exists()).toBe(false)
     })
@@ -99,7 +62,7 @@ describe('RepertoirePanel lines', () => {
     it('adds a response beside the ones already there, and goes to it', async () => {
       open({ e4: { e5: { Nf3: {} } } }, ['e4'])
       await addMove('Add move after 1. e4', 'c5')
-      expect(saved().white).toEqual({ e4: { e5: { Nf3: {} }, c5: {} } })
+      expect(saved()?.white).toEqual({ e4: { e5: { Nf3: {} }, c5: {} } })
       expect(store.currentLine).toEqual(['e4', 'c5'])
     })
 
@@ -108,7 +71,7 @@ describe('RepertoirePanel lines', () => {
       await addMove('Add first move', 'e4')
       await addMove('Add move after 1. e4', 'e5')
       await addMove('Add move after 1… e5', 'Nf3')
-      expect(saved().white).toEqual({ e4: { e5: { Nf3: {} } } })
+      expect(saved()?.white).toEqual({ e4: { e5: { Nf3: {} } } })
     })
 
     it('is not offered in training, nor for a position outside the repertoire', async () => {
@@ -126,7 +89,7 @@ describe('RepertoirePanel lines', () => {
     it('keeps the line below a move that is added again', async () => {
       open({ e4: { e5: { Nf3: {} } } }, ['e4'])
       await addMove('Add move after 1. e4', 'e5')
-      expect(saved().white).toEqual({ e4: { e5: { Nf3: {} } } })
+      expect(saved()?.white).toEqual({ e4: { e5: { Nf3: {} } } })
     })
 
     it.each(['e4', 'Ke2', 'hello', 'name', ''])('refuses "%s" as an answer to e4', async (move) => {
@@ -217,11 +180,11 @@ describe('RepertoirePanel lines', () => {
     it('shows the whole note under its move, and can remove it', async () => {
       open({ e4: { e5: {} } }, ['e4'])
       await writeNote('Add a note on e4', 'Watch out for f7')
-      expect(saved().white).toEqual({ e4: { e5: {}, name: 'Watch out for f7' } })
+      expect(saved()?.white).toEqual({ e4: { e5: {}, name: 'Watch out for f7' } })
       expect(wrapper.find('.note').text()).toBe('Watch out for f7')
 
       await writeNote('Edit the note on e4', ' ')
-      expect(saved().white).toEqual({ e4: { e5: {} } })
+      expect(saved()?.white).toEqual({ e4: { e5: {} } })
       expect(wrapper.find('.note').exists()).toBe(false)
     })
 
@@ -240,7 +203,7 @@ describe('RepertoirePanel lines', () => {
     setFrenchNotation(true)
     open({ e4: { e5: {} } }, ['e4', 'e5'])
     await addMove('Add move after 1… e5', 'Cf3')
-    expect(saved().white).toEqual({ e4: { e5: { Nf3: {} } } })
+    expect(saved()?.white).toEqual({ e4: { e5: { Nf3: {} } } })
     expect(wrapper.find('.feedback').text()).toBe('Added Cf3.')
     expect(wrapper.text()).toContain('Cf3')
     await wrapper.find('input[type="search"]').setValue('cf3')

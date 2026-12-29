@@ -1,119 +1,28 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { Chess } from 'chess.js'
+import {
+  cloneRepertoire,
+  EMPTY_REPERTOIRE,
+  errorMessage,
+  getMoveKeys,
+  hasContent,
+  isRepertoireMove,
+  readRepertoire,
+  validateRepertoire,
+  type RepertoireColor,
+  type RepertoireData,
+  type RepertoireMove,
+} from '../composables/repertoireFormat'
+import { useLibraryStore } from './library'
 
-export type RepertoireColor = 'white' | 'black'
+export { getMoveKeys }
+export type { RepertoireColor, RepertoireData, RepertoireMove }
+
 export type SessionMode = 'replay' | 'train' | 'edit' | 'explore'
-
-/** A node is keyed by SAN moves and may carry a note in `name`. */
-export interface RepertoireMove {
-  [move: string]: RepertoireMove | string | undefined
-  name?: string
-}
-
-export interface RepertoireData {
-  white: RepertoireMove
-  black: RepertoireMove
-}
-
-export const REPERTOIRE_STORAGE_KEY = 'chess-repertoire'
-const LEGACY_STORAGE_KEYS = ['chess-training-repertoire'] as const
 
 type FenEntry = { path: string[]; color: RepertoireColor }
 type FenIndex = Record<RepertoireColor, Record<string, FenEntry>>
-
-const EMPTY_REPERTOIRE: RepertoireData = { white: {}, black: {} }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isRepertoireMove(value: unknown): value is RepertoireMove {
-  return isRecord(value)
-}
-
-/** Return playable keys from a node. Metadata such as `name` is never a move. */
-export function getMoveKeys(node: RepertoireMove | unknown): string[] {
-  if (!isRecord(node)) return []
-  return Object.keys(node).filter((key) => key !== 'name')
-}
-
-function cloneNode(node: RepertoireMove): RepertoireMove {
-  const copy: RepertoireMove = {}
-  for (const key of Object.keys(node)) {
-    const value = node[key]
-    if (key === 'name') {
-      copy.name = value as string | undefined
-    } else if (isRepertoireMove(value)) {
-      copy[key] = cloneNode(value)
-    }
-  }
-  return copy
-}
-
-function cloneRepertoire(data: RepertoireData): RepertoireData {
-  return { white: cloneNode(data.white), black: cloneNode(data.black) }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-/** Validate both the shape and chess meaning of a repertoire. */
-function validateNode(node: unknown, game: Chess, location: string): string | null {
-  if (!isRepertoireMove(node)) return `${location} must be an object`
-
-  for (const key of Object.keys(node)) {
-    const value = node[key]
-    if (key === 'name') {
-      if (typeof value !== 'string') return `${location}.name must be a string`
-      continue
-    }
-
-    if (!isRepertoireMove(value)) return `${location}.${key} must contain an object`
-
-    let move
-    try {
-      move = game.move(key)
-    } catch {
-      return `${location}.${key} is not legal SAN`
-    }
-    // Keep imported moves canonical. chess.js accepts a few permissive forms.
-    if (!move || move.san !== key) {
-      if (move) game.undo()
-      return `${location}.${key} is not legal SAN`
-    }
-
-    const childError = validateNode(value, game, `${location}.${key}`)
-    game.undo()
-    if (childError) return childError
-  }
-  return null
-}
-
-function validateRepertoire(value: unknown): { data?: RepertoireData; error?: string } {
-  if (!isRecord(value)) return { error: 'Repertoire must be an object' }
-  if (!Object.prototype.hasOwnProperty.call(value, 'white') || !Object.prototype.hasOwnProperty.call(value, 'black')) {
-    return { error: 'Repertoire must contain "white" and "black" objects' }
-  }
-  if (Object.keys(value).some((key) => key !== 'white' && key !== 'black')) {
-    return { error: 'Repertoire contains unknown top-level properties' }
-  }
-  if (!isRepertoireMove(value.white) || !isRepertoireMove(value.black)) {
-    return { error: 'Repertoire colors must be objects' }
-  }
-
-  const whiteError = validateNode(value.white, new Chess(), 'white')
-  if (whiteError) return { error: whiteError }
-  const blackError = validateNode(value.black, new Chess(), 'black')
-  if (blackError) return { error: blackError }
-  return { data: cloneRepertoire(value as unknown as RepertoireData) }
-}
-
-function hasContent(data: RepertoireData): boolean {
-  return getMoveKeys(data.white).length > 0 || getMoveKeys(data.black).length > 0 ||
-    typeof data.white.name === 'string' || typeof data.black.name === 'string'
-}
 
 function bundledRepertoireUrl(): string {
   const base = import.meta.env.BASE_URL || './'
@@ -127,6 +36,7 @@ function bundledRepertoireUrl(): string {
 }
 
 export const useRepertoireStore = defineStore('repertoire', () => {
+  const library = useLibraryStore()
   const repertoire = ref<RepertoireData>(cloneRepertoire(EMPTY_REPERTOIRE))
   const currentColor = ref<RepertoireColor>('white')
   const currentLine = ref<string[]>([])
@@ -210,31 +120,10 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     let sourceError: string | null = null
     try {
       try {
-        const storage = globalThis.localStorage
-        let stored = storage?.getItem(REPERTOIRE_STORAGE_KEY)
-        if ((stored === null || stored === undefined) && storage) {
-          for (const legacyKey of LEGACY_STORAGE_KEYS) {
-            stored = storage.getItem(legacyKey)
-            if (stored !== null && stored !== undefined) break
-          }
-        }
-        if (stored !== null && stored !== undefined) {
-          let parsed: unknown
-          try {
-            parsed = JSON.parse(stored)
-          } catch (error) {
-            sourceError = `Stored repertoire is invalid JSON: ${errorMessage(error)}`
-          }
-          if (parsed !== undefined) {
-            const result = validateRepertoire(parsed)
-            if (result.data) {
-              applyValidatedData(result.data)
-              return true
-            }
-            sourceError = result.error ?? 'Stored repertoire is invalid'
-          }
-          // The next save replaces what is stored, so keep what could not be read.
-          storage?.setItem(`${REPERTOIRE_STORAGE_KEY}-unreadable`, stored)
+        const stored = library.load()
+        if (stored) {
+          applyValidatedData(stored)
+          return true
         }
       } catch (error) {
         sourceError = `Could not read stored repertoire: ${errorMessage(error)}`
@@ -244,11 +133,11 @@ export const useRepertoireStore = defineStore('repertoire', () => {
         if (typeof fetch !== 'function') throw new Error('fetch is unavailable')
         const response = await fetch(bundledRepertoireUrl())
         if (response.ok === false) throw new Error(`HTTP ${response.status}`)
-        const parsed: unknown = await response.json()
-        const result = validateRepertoire(parsed)
-        if (!result.data) throw new Error(result.error ?? 'Bundled repertoire is invalid')
-        if (!preserveExisting) applyValidatedData(result.data)
-        else isLoaded.value = true
+        const bundled = readRepertoire(await response.json())
+        if (!preserveExisting) {
+          applyValidatedData(bundled)
+          if (!sourceError) library.tryToSave(bundled, 'Starter repertoire')
+        } else isLoaded.value = true
         loadError.value = sourceError
         return true
       } catch (error) {
@@ -269,9 +158,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
       return false
     }
     try {
-      const storage = globalThis.localStorage
-      if (!storage) throw new Error('localStorage is unavailable')
-      storage.setItem(REPERTOIRE_STORAGE_KEY, JSON.stringify(result.data))
+      library.save(result.data)
       saveError.value = null
       isLoaded.value = true
       return true
@@ -279,6 +166,18 @@ export const useRepertoireStore = defineStore('repertoire', () => {
       saveError.value = `Could not save repertoire: ${errorMessage(error)}`
       return false
     }
+  }
+
+  /** Show another repertoire of the library. Throws, and changes nothing, when it cannot be read. */
+  function openRepertoire(id: string): void {
+    const data = library.read(id)
+    library.setOpen(id)
+    applyValidatedData(data)
+    loadError.value = null
+    saveError.value = null
+    const other = currentColor.value === 'white' ? 'black' : 'white'
+    const isOtherUsed = !getMoveKeys(data[currentColor.value]).length && getMoveKeys(data[other]).length
+    navigateToPosition([], isOtherUsed ? other : currentColor.value)
   }
 
   function getRandomOpponentMove(): string | null {
@@ -391,6 +290,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     loadRepertoire,
     saveRepertoire,
     importRepertoire,
+    openRepertoire,
     getRandomOpponentMove,
     isValidMove,
     makeMove,

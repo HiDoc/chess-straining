@@ -3,11 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { Chess } from 'chess.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import {
-  getMoveKeys,
-  REPERTOIRE_STORAGE_KEY,
-  useRepertoireStore,
-} from '../repertoire'
+import { getMoveKeys, useRepertoireStore } from '../repertoire'
 
 const starter = {
   white: { e4: { e5: { Nf3: {} } } },
@@ -36,7 +32,6 @@ describe('repertoire store integrity', () => {
     expect(loaded.repertoire.white.e4).toEqual({ e5: { Nf3: {} } })
     expect(loaded.isLoaded).toBe(true)
     expect(loaded.loading).toBe(false)
-    expect(localStorage.getItem(REPERTOIRE_STORAGE_KEY)).toContain('"white"')
   })
 
   it('preserves an intentionally saved empty repertoire over bundled defaults', async () => {
@@ -115,13 +110,15 @@ describe('repertoire store integrity', () => {
     })
   })
 
-  it('keeps a copy of a stored repertoire that it cannot read', async () => {
-    localStorage.setItem(REPERTOIRE_STORAGE_KEY, '{"white": {"e4": ')
+  it.each(['chess-repertoire', 'repertoire:1'])('never overwrites an unreadable %s', async (key) => {
+    localStorage.setItem(key, '{"white": {"e4": ')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => starter }))
     const store = useRepertoireStore()
     await store.loadRepertoire()
+    expect(store.loadError).toContain('Could not read stored repertoire')
     store.addMoveToRepertoire([], 'd4')
-    expect(localStorage.getItem(`${REPERTOIRE_STORAGE_KEY}-unreadable`)).toBe('{"white": {"e4": ')
+    expect(store.saveError).toBe(null)
+    expect(localStorage.getItem(key)).toBe('{"white": {"e4": ')
   })
 
   it('reports storage failures without throwing', () => {

@@ -94,7 +94,10 @@ describe('HomeView', () => {
 
   it('does not claim to use the bundled repertoire when an import is refused', async () => {
     const input = wrapper.find('input[type="file"]')
-    const file = { text: async () => JSON.stringify({ white: { e5: {} }, black: {} }) }
+    const file = {
+      name: 'bad.json',
+      text: async () => JSON.stringify({ white: { e5: {} }, black: {} }),
+    }
     Object.defineProperty(input.element, 'files', { value: [file] })
     await input.trigger('change')
     await flushPromises()
