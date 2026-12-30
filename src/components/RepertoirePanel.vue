@@ -1,10 +1,7 @@
 <template>
   <aside class="repertoire-panel" aria-labelledby="repertoire-title">
     <header class="panel-header">
-      <div class="heading-row">
-        <div><h2 id="repertoire-title">Repertoire</h2></div>
-        <span class="mode-badge">{{ selectedColor === 'white' ? 'White' : 'Black' }}</span>
-      </div>
+      <h2 id="repertoire-title">Repertoire</h2>
       <div class="color-selector" role="group" aria-label="Choose repertoire color">
         <label
           v-for="color in colors"
@@ -44,11 +41,7 @@
         @edit-note="openNote"
       />
     </div>
-    <footer class="panel-footer">
-      <span>Depth {{ maxDepth }}</span
-      ><span aria-hidden="true">·</span
-      ><span>{{ selectedColor === 'white' ? 'White' : 'Black' }} repertoire</span>
-    </footer>
+    <footer class="panel-footer">Depth {{ maxDepth }}</footer>
 
     <AppDialog
       v-if="isEditing"
@@ -281,21 +274,10 @@ function showFeedback(kind: 'success' | 'error', message: string) {
   background: var(--surface, #fff);
   border-bottom: 1px solid var(--border, #d8e0ea);
 }
-.heading-row,
-.panel-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-}
 h2 {
   font-size: 1.25rem;
   font-weight: 750;
   letter-spacing: -0.025em;
-}
-.mode-badge {
-  color: var(--text-muted, #536276);
-  font-size: 0.75rem;
 }
 .color-selector {
   display: grid;
@@ -354,7 +336,6 @@ h2 {
   color: var(--danger, #c0392b);
 }
 .panel-footer {
-  justify-content: flex-start;
   padding: 0.75rem 1rem;
   border-top: 1px solid var(--border, #d8e0ea);
   color: var(--text-muted, #536276);

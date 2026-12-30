@@ -174,14 +174,24 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     }
   }
 
-  /** Show another repertoire of the library. Throws, and changes nothing, when it cannot be read. */
-  function openRepertoire(id: string): void {
+  function readFromLibrary(id: string): void {
     const data = library.read(id)
     library.setOpen(id)
     applyValidatedData(data)
     loadError.value = null
     saveError.value = null
-    navigateToPosition([], sideWithLines(data))
+  }
+
+  /** Show another repertoire of the library. Throws, and changes nothing, when it cannot be read. */
+  function openRepertoire(id: string): void {
+    readFromLibrary(id)
+    navigateToPosition([], sideWithLines(repertoire.value))
+  }
+
+  /** The same for a line that is trained: the session goes on. */
+  function showRepertoire(id: string, color: RepertoireColor): void {
+    if (id !== library.openId) readFromLibrary(id)
+    currentColor.value = color
   }
 
   function getRandomOpponentMove(): string | null {
@@ -295,6 +305,7 @@ export const useRepertoireStore = defineStore('repertoire', () => {
     saveRepertoire,
     importRepertoire,
     openRepertoire,
+    showRepertoire,
     getRandomOpponentMove,
     isValidMove,
     makeMove,

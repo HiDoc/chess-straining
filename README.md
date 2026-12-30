@@ -15,6 +15,10 @@ Choose a saved line from the repertoire tree, then use the mode selector:
 
 **Train a random line** draws from the lines that are left. At the end of each line, choose whether to exclude it from the draw; when none is left, the session is complete and **Start again** puts them all back. This never changes the repertoire. Excluded lines are remembered in the browser, per repertoire and color, until you start again or replace the repertoire.
 
+**Train several repertoires** draws from the repertoires you check, White's and Black's lines alike: the app opens the repertoire of each line and turns the board to its side. Opening a repertoire or changing the color yourself, training one branch, or **Only this repertoire** goes back to a single one.
+
+When no line is left, or when you choose **End session**, the results show the lines played, the share without a mistake, the mistakes, a row per repertoire when there were several, and the five lines with the most mistakes; click one to open it in Replay. The results are not kept after the session.
+
 To work on one branch, click a move in the repertoire while in Train, or use **Train from here** in Replay: training starts from that position and draws only the lines after it, until you choose **Whole repertoire**.
 
 ### Several repertoires

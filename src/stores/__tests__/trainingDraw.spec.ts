@@ -22,17 +22,18 @@ describe('useTrainingDraw', () => {
   it('draws every line that is left, and nothing else', () => {
     const draw = useTrainingDraw()
     draw.exclude(['e4', 'c5'])
-    const drawn = new Set(Array.from({ length: 200 }, () => draw.pick()?.join(' ')))
+    const drawn = new Set(Array.from({ length: 200 }, () => draw.pick()?.line.join(' ')))
     expect([...drawn].sort()).toEqual(['d4', 'e4 e5 Nf3'])
   })
 
   it('does not draw the same line twice in a row when there is another', () => {
     const draw = useTrainingDraw()
     draw.exclude(['d4'])
-    for (let time = 0; time < 50; time += 1)
-      expect(draw.pick(['e4', 'c5'])).toEqual(['e4', 'e5', 'Nf3'])
+    const previous = { repertoire: '', color: 'white', line: ['e4', 'c5'] } as const
+    const pick = () => draw.pick({ ...previous, line: [...previous.line] })?.line
+    for (let time = 0; time < 50; time += 1) expect(pick()).toEqual(['e4', 'e5', 'Nf3'])
     draw.exclude(['e4', 'e5', 'Nf3'])
-    expect(draw.pick(['e4', 'c5'])).toEqual(['e4', 'c5'])
+    expect(pick()).toEqual(['e4', 'c5'])
     draw.exclude(['e4', 'c5'])
     expect(draw.pick()).toBe(null)
   })

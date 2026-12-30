@@ -19,6 +19,7 @@
         :mistakes="training.run.value?.mistakes ?? 0"
         @answer="training.finishLine"
         @restart="training.restartSession"
+        @review="review"
         @close="training.closePopup"
       />
     </Transition>
@@ -32,6 +33,8 @@ import { TheChessboard } from 'vue3-chessboard'
 import 'vue3-chessboard/style.css'
 import { useEngineStore } from '../stores/engine'
 import { useRepertoireStore } from '../stores/repertoire'
+import { useTrainingDraw, type DrawnLine } from '../stores/trainingDraw'
+import { errorMessage } from '../composables/repertoireFormat'
 import { completeLine, existingPart, lineExists, startsWith } from '../composables/repertoireLines'
 import { useChessGame } from '../composables/useChessGame'
 import { useTraining } from '../composables/useTraining'
@@ -46,6 +49,7 @@ const emit = defineEmits<{
 
 const engine = useEngineStore()
 const repertoireStore = useRepertoireStore()
+const draw = useTrainingDraw()
 const chessGame = useChessGame()
 const trainingSession = useTrainingSession(chessGame, repertoireStore)
 const boardConfig = useBoardConfig(chessGame, trainingSession.currentColor, trainingSession.mode)
@@ -70,9 +74,8 @@ const replayLine = computed(() => [
 const currentTurn = computed(() => chessGame.currentTurn.value)
 const repertoireRoot = computed(() => repertoireStore.repertoire[repertoireStore.currentColor])
 const canRollback = computed(() => {
-  if (mode.value === 'replay') return false
   if (mode.value === 'train') return training.canRollback.value
-  return repertoireStore.currentLine.length > 0
+  return mode.value === 'edit' && repertoireStore.currentLine.length > 0
 })
 const canAddExplored = computed(
   () => isExploring.value && !lineExists(repertoireRoot.value, repertoireStore.currentLine),
@@ -167,6 +170,18 @@ function seekReplay(index: number): void {
   showReplay(replayLineState.value, index)
 }
 
+/** Open a line of the session in Replay. */
+function review(drawn: DrawnLine): void {
+  try {
+    draw.show(drawn)
+  } catch (error) {
+    emit('showToast', `Could not open this line: ${errorMessage(error)}`, 'error')
+    return
+  }
+  setMode('replay')
+  showReplay(existingPart(repertoireRoot.value, drawn.line), 0)
+}
+
 function returnToStart(): void {
   const start = existingPart(repertoireRoot.value, exploreStart.value)
   showReplay(start, start.length)
@@ -240,10 +255,6 @@ function handleMove(move: { from: string; to: string; promotion?: string }): voi
 
 function rollback(): void {
   if (!canRollback.value) return
-  if (isExploring.value) {
-    seekReplay(replayIndex.value - 1)
-    return
-  }
   if (mode.value === 'train') training.rollback()
   else {
     trainingSession.rollback()
@@ -304,6 +315,8 @@ defineExpose({
   trainLine,
   trainFrom: training.playFrom,
   trainWholeRepertoire: training.playWholeRepertoire,
+  trainSeveral: training.playSeveral,
+  endSession: training.endSession,
   replayLine,
   replayIndex,
   seekReplay,

@@ -70,7 +70,7 @@ describe('HomeView', () => {
   it('does not call a line complete while it is being edited', async () => {
     await click('Edit')
     await play('c2', 'c4')
-    expect(wrapper.find('.status-message').text()).toContain('Edit mode')
+    expect(wrapper.find('.board-status').text()).toContain('Edit mode')
   })
 
   it('drops deleted moves from the line on the board', async () => {

@@ -1,7 +1,8 @@
 import { computed, ref, watch } from 'vue'
 import { Chess } from 'chess.js'
-import { useRepertoireStore, type RepertoireColor } from '../stores/repertoire'
-import { lineKey, useTrainingDraw } from '../stores/trainingDraw'
+import { useRepertoireStore } from '../stores/repertoire'
+import { useLibraryStore } from '../stores/library'
+import { lineKey, useTrainingDraw, type DrawnLine } from '../stores/trainingDraw'
 import { displayMove } from './notation'
 import { lineExists, startsWith } from './repertoireLines'
 import type { BoardHint, UseBoardConfig } from './useBoardConfig'
@@ -13,15 +14,15 @@ const REPLY_DELAY_MS = 300
 const PIECES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
 
 /** The line being trained. It is kept when training is left, to go on from the same move. */
-interface Run {
-  color: RepertoireColor
-  line: string[]
+interface Run extends DrawnLine {
   /** How many moves were already on the board when the line started. */
   start: number
   /** How many moves are on the board. */
   played: number
   /** Wrong moves and solutions shown. */
   mistakes: number
+  /** Whether the line was finished and counted in the results. */
+  isRecorded: boolean
 }
 
 /** Plays the drawn lines one after the other. */
@@ -33,6 +34,7 @@ export function useTraining(
   toast: (message: string, type: 'info') => void,
 ) {
   const store = useRepertoireStore()
+  const library = useLibraryStore()
   const draw = useTrainingDraw()
   const run = ref<Run | null>(null)
   const isThinking = ref(false)
@@ -88,6 +90,12 @@ export function useTraining(
     { flush: 'sync' },
   )
 
+  watch(isCompleted, (isDone) => {
+    if (!isDone || !run.value || run.value.isRecorded) return
+    run.value.isRecorded = true
+    draw.record(run.value, run.value.mistakes)
+  })
+
   function setHint(next: BoardHint | null): void {
     hint.value = next
     boardConfig.setHint(next)
@@ -108,32 +116,34 @@ export function useTraining(
     opponent.schedule(REPLY_DELAY_MS, expected)
   }
 
-  function play(line: string[], start: number, played = start, mistakes = 0): void {
+  function play(next: Run): void {
     stop()
     cancelled.value = []
+    draw.show(next)
     session.setMode('train')
-    session.setTrainingLine(line)
-    run.value = { color: store.currentColor, line, start, played, mistakes }
-    showPath(line.slice(0, played))
+    session.setTrainingLine(next.line)
+    run.value = next
+    showPath(next.line.slice(0, next.played))
     scheduleReply()
+  }
+
+  function playNew({ repertoire, color, line }: DrawnLine, start: number): void {
+    play({ repertoire, color, line, start, played: start, mistakes: 0, isRecorded: false })
   }
 
   /** Train one line from its first move. */
   function playLine(line: string[]): void {
     draw.branch = []
-    play(line, 0)
+    playNew({ repertoire: library.openId, color: store.currentColor, line }, 0)
   }
 
   /** Train a random line that is left in the draw. */
   function next(): void {
-    const line = draw.pick(run.value?.line)
-    if (line) return play(line, draw.branch.length)
+    const drawn = draw.pick(run.value ?? undefined)
+    if (drawn) return playNew(drawn, draw.branch.length)
     stop()
     run.value = null
-    if (draw.lines.length) {
-      isSessionComplete.value = true
-      return
-    }
+    if (draw.sessionLines.length) return endSession()
     session.setTrainingLine([])
     showPath([])
     toast('No repertoire lines are available.', 'info')
@@ -143,28 +153,44 @@ export function useTraining(
   function playFrom(path: string[]): void {
     const previous = draw.branch
     draw.branch = [...path]
-    if (draw.lines.length) return next()
+    if (draw.lines.length) {
+      draw.several = []
+      return next()
+    }
     draw.branch = previous
     toast('This line ends here. Choose an earlier move.', 'info')
   }
 
   function playWholeRepertoire(): void {
     draw.branch = []
+    draw.several = []
     next()
+  }
+
+  function playSeveral(repertoires: string[]): void {
+    draw.startSession(repertoires)
+    next()
+  }
+
+  /** Show the results. The line on the board can still be finished. */
+  function endSession(): void {
+    draw.isEnded = true
+    isPopupClosed.value = false
+    isSessionComplete.value = true
   }
 
   function again(): boolean {
     if (!run.value) return false
-    play(run.value.line, run.value.start)
+    playNew(run.value, run.value.start)
     return true
   }
 
   /** Go back to the line that was left, when it is still there. */
   function resume(): boolean {
     const left = run.value
-    if (!left || left.color !== store.currentColor) return false
+    if (left?.repertoire !== library.openId || left.color !== store.currentColor) return false
     if (!lineExists(store.repertoire[left.color], left.line)) return false
-    play(left.line, left.start, left.played, left.mistakes)
+    play(left)
     return true
   }
 
@@ -180,7 +206,9 @@ export function useTraining(
   }
 
   function closePopup(): void {
-    isPopupClosed.value = true
+    // A line that goes on still has its own popup to show at its end.
+    isPopupClosed.value = isCompleted.value || !run.value
+    isSessionComplete.value = false
   }
 
   function countMistake(): void {
@@ -249,6 +277,8 @@ export function useTraining(
     playLine,
     playFrom,
     playWholeRepertoire,
+    playSeveral,
+    endSession,
     again,
     resume,
     finishLine,

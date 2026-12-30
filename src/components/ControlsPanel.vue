@@ -2,16 +2,16 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import EnginePanel from './EnginePanel.vue'
 import MostPlayedPanel from './MostPlayedPanel.vue'
+import SeveralRepertoiresDialog from './SeveralRepertoiresDialog.vue'
 import SwitchHeading from './SwitchHeading.vue'
 import { isFrenchNotation, numberedMoves, setFrenchNotation } from '../composables/notation'
 import { useEngineStore } from '../stores/engine'
+import { useLibraryStore } from '../stores/library'
 import type { SessionMode } from '../stores/repertoire'
 import { useTrainingDraw } from '../stores/trainingDraw'
 
 interface Props {
   mode: SessionMode
-  currentColor: 'white' | 'black'
-  statusText: string
   isLineCompleted: boolean
   isThinking: boolean
   canRollback: boolean
@@ -19,7 +19,6 @@ interface Props {
   canAddExplored: boolean
   /** What the hint button did last. */
   hintStep: 'none' | 'piece' | 'solution'
-  moveCount: number
   replayIndex: number
   replayLength: number
 }
@@ -28,7 +27,8 @@ const emit = defineEmits<{
   'new-session': []
   'train-line': []
   'train-whole-repertoire': []
-  'return-replay': []
+  'train-several': [repertoires: string[]]
+  'end-session': []
   hint: []
   rollback: []
   'cancel-opponent-move': []
@@ -36,7 +36,13 @@ const emit = defineEmits<{
   'return-to-start': []
 }>()
 const engine = useEngineStore()
+const library = useLibraryStore()
 const draw = useTrainingDraw()
+const isChoosingSeveral = ref(false)
+function trainSeveral(repertoires: string[]) {
+  isChoosingSeveral.value = false
+  emit('train-several', repertoires)
+}
 const descriptions: Record<SessionMode, string> = {
   replay: 'Step through a saved line.',
   train: 'Find the moves in your repertoire.',
@@ -75,21 +81,13 @@ watch(isDarkMode, applyTheme)
     </div>
     <div class="panel-content">
       <section class="control-section" aria-labelledby="session-actions-title">
-        <div class="section-heading">
-          <h3 id="session-actions-title">Session</h3>
-          <span
-            v-if="isThinking"
-            class="thinking-indicator"
-            aria-label="Opponent is thinking"
-          ></span>
-        </div>
-        <p class="status-message" :class="{ completed: isLineCompleted }" role="status">
-          {{ statusText }}
-        </p>
+        <h3 id="session-actions-title">Session</h3>
         <template v-if="mode === 'replay' || mode === 'train'">
           <p class="draw-count">
-            {{ draw.remaining.length }} of {{ draw.lines.length }} lines left in the draw
+            {{ draw.sessionRemaining.length }} of {{ draw.sessionLines.length }} lines left in the
+            draw
           </p>
+          <p v-if="draw.several.length" class="draw-branch">Line from “{{ draw.openName }}”</p>
           <p v-if="draw.branch.length" class="draw-branch">
             Only lines after {{ numberedMoves(draw.branch) }}
           </p>
@@ -112,12 +110,32 @@ watch(isDarkMode, applyTheme)
             Train a random line
           </button>
           <button
-            v-if="draw.branch.length && (mode === 'replay' || mode === 'train')"
+            v-if="mode !== 'explore' && library.entries.length > 1"
+            class="control-btn quiet"
+            type="button"
+            @click="isChoosingSeveral = true"
+          >
+            Train several repertoires
+          </button>
+          <button
+            v-if="
+              (draw.branch.length || draw.several.length) && (mode === 'replay' || mode === 'train')
+            "
             class="control-btn quiet"
             type="button"
             @click="emit('train-whole-repertoire')"
           >
-            Whole repertoire
+            {{ draw.several.length ? 'Only this repertoire' : 'Whole repertoire' }}
+          </button>
+          <button
+            v-if="mode === 'train'"
+            class="control-btn quiet"
+            type="button"
+            :disabled="!draw.results.length"
+            title="Shows the results of the lines finished so far"
+            @click="emit('end-session')"
+          >
+            End session
           </button>
           <button
             v-if="mode === 'replay'"
@@ -127,14 +145,6 @@ watch(isDarkMode, applyTheme)
             @click="emit('train-line')"
           >
             {{ isMidLine ? 'Train from here' : 'Train this line' }}
-          </button>
-          <button
-            v-if="mode === 'train' && isLineCompleted"
-            class="control-btn secondary"
-            type="button"
-            @click="emit('return-replay')"
-          >
-            Return to replay
           </button>
           <template v-if="mode === 'explore'">
             <button
@@ -153,7 +163,7 @@ watch(isDarkMode, applyTheme)
       </section>
 
       <section
-        v-if="mode !== 'replay'"
+        v-if="mode === 'train' || mode === 'edit'"
         class="control-section"
         aria-labelledby="move-actions-title"
       >
@@ -189,24 +199,6 @@ watch(isDarkMode, applyTheme)
         </div>
       </section>
 
-      <section class="control-section" aria-labelledby="session-details-title">
-        <h3 id="session-details-title">Session details</h3>
-        <dl class="session-details">
-          <div>
-            <dt>Playing as</dt>
-            <dd>{{ currentColor === 'white' ? 'White' : 'Black' }}</dd>
-          </div>
-          <div>
-            <dt>Moves played</dt>
-            <dd>{{ moveCount }}</dd>
-          </div>
-          <div v-if="mode === 'replay'">
-            <dt>Replay position</dt>
-            <dd>{{ replayLength ? `${replayIndex} / ${replayLength}` : '—' }}</dd>
-          </div>
-        </dl>
-      </section>
-
       <section class="control-section" aria-labelledby="evaluation-title">
         <SwitchHeading
           v-model="engine.isBarOn"
@@ -234,6 +226,11 @@ watch(isDarkMode, applyTheme)
         />
       </section>
     </div>
+    <SeveralRepertoiresDialog
+      v-if="isChoosingSeveral"
+      @train="trainSeveral"
+      @cancel="isChoosingSeveral = false"
+    />
   </aside>
 </template>
 
@@ -288,17 +285,8 @@ h3 {
   margin-bottom: 0;
   border-bottom: 0;
 }
-.section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-.status-message {
-  margin-bottom: var(--space-2);
-  color: var(--text-muted);
-  font-size: 0.82rem;
+.draw-count {
+  margin-top: var(--space-3);
 }
 .draw-count,
 .draw-branch {
@@ -308,17 +296,6 @@ h3 {
 }
 .draw-branch {
   overflow-wrap: anywhere;
-}
-.status-message.completed {
-  color: var(--success);
-  font-weight: 650;
-}
-.thinking-indicator {
-  width: 0.46rem;
-  height: 0.46rem;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: pulse 1.4s ease-out infinite;
 }
 .control-buttons {
   display: grid;
@@ -361,33 +338,6 @@ h3 {
 .control-btn.quiet:hover:not(:disabled),
 .control-btn.secondary:hover:not(:disabled) {
   border-color: var(--accent);
-}
-.session-details {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-3) 0 0;
-}
-.session-details div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-dt {
-  color: var(--text-muted);
-  font-size: 0.77rem;
-}
-dd {
-  margin: 0;
-  color: var(--text);
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-align: right;
-}
-@keyframes pulse {
-  70% {
-    box-shadow: 0 0 0 0.42rem rgb(36 99 212 / 0);
-  }
 }
 @media (max-width: 760px) {
   .controls-panel {

@@ -40,6 +40,7 @@ onMounted(() => input.value?.focus())
           autocomplete="off"
           @keydown.enter.prevent="emit('confirm')"
       /></label>
+      <slot />
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
         <button

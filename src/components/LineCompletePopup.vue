@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useTrainingDraw } from '../stores/trainingDraw'
+import SessionResults from './SessionResults.vue'
+import { useTrainingDraw, type DrawnLine } from '../stores/trainingDraw'
 
 const props = defineProps<{ isSessionComplete: boolean; mistakes: number }>()
-const emit = defineEmits<{ answer: [exclude: boolean]; restart: []; close: [] }>()
+const emit = defineEmits<{
+  answer: [exclude: boolean]
+  restart: []
+  review: [line: DrawnLine]
+  close: []
+}>()
 
 const draw = useTrainingDraw()
 const suggested = ref<HTMLElement | null>(null)
@@ -14,17 +20,16 @@ function suggest(isSuggested: boolean) {
     if (isSuggested && element instanceof HTMLElement) suggested.value = element
   }
 }
-function lineCount(count: number): string {
-  return count === 1 ? '1 line' : `${count} lines`
-}
 onMounted(() => suggested.value?.focus({ preventScroll: true }))
 </script>
 
 <template>
   <div class="popup" role="dialog" aria-labelledby="popup-title" @keydown.esc="emit('close')">
     <template v-if="props.isSessionComplete">
-      <h2 id="popup-title">Session complete!</h2>
-      <p>You have finished {{ lineCount(draw.lines.length) }}.</p>
+      <h2 id="popup-title">
+        {{ draw.sessionRemaining.length ? 'Session results' : 'Session complete!' }}
+      </h2>
+      <SessionResults @review="emit('review', $event)" />
       <div class="actions">
         <button :ref="suggest(true)" class="primary" type="button" @click="emit('restart')">
           Start again
@@ -68,9 +73,10 @@ onMounted(() => suggested.value?.focus({ preventScroll: true }))
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: var(--space-4);
   padding: var(--space-4);
+  overflow-y: auto;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   border-radius: var(--radius-lg);
   text-align: center;

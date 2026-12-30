@@ -8,3 +8,4 @@
 - [ ] Import games from Lichess, chess.com or a PGN, and show where they leave the lines. Lichess answers other sites; whether
       chess.com does has to be checked in a browser.
 - [ ] Accounts and online storage, if someone needs their lines on several devices.
+- [ ] Keep the results of past sessions, to follow progress over time.

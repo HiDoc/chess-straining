@@ -5,6 +5,7 @@ import ChessBoard from '../components/ChessBoard.vue'
 import ControlsPanel from '../components/ControlsPanel.vue'
 import MoveList from '../components/MoveList.vue'
 import PanelResizer from '../components/PanelResizer.vue'
+import ReplayToolbar from '../components/ReplayToolbar.vue'
 import RepertoirePanel from '../components/RepertoirePanel.vue'
 import ToastNotification from '../components/ToastNotification.vue'
 import { useRepertoireStore, type SessionMode } from '../stores/repertoire'
@@ -32,16 +33,7 @@ const currentLine = computed(() => store.currentLine ?? [])
 const displayedMoves = computed(() => (canSeek.value ? replayLine.value : currentLine.value))
 const activeMoveIndex = computed(() => currentLine.value.length - 1)
 const currentColor = computed<PlayerColor>(() => store.currentColor)
-const moveCount = computed(() => currentLine.value.length)
 const replayLength = computed(() => replayLine.value.length)
-const statusText = computed(() => {
-  if (store.loadError && !store.isLoaded) return 'The repertoire could not be loaded.'
-  if (store.loading) return 'Loading your repertoire…'
-  return (
-    board.value?.statusText ||
-    (mode.value === 'replay' ? 'Choose a move to inspect the line.' : 'Your turn.')
-  )
-})
 const isLineCompleted = computed(() => Boolean(board.value?.isLineCompleted))
 const isThinking = computed(() => Boolean(board.value?.isThinking))
 const canRollback = computed(() => Boolean(board.value?.canRollback))
@@ -65,16 +57,6 @@ const openingTitle = computed(() => {
     if (name) return name
   }
   return store.lineNames[path.join(' ')] || 'Your repertoire'
-})
-
-const replaySteps = computed(() => {
-  const [index, length] = [replayIndex.value, replayLength.value]
-  return [
-    { label: 'First move', icon: '|‹', to: 0, disabled: length === 0 },
-    { label: 'Previous move', icon: '‹', to: index - 1, disabled: index <= 0 },
-    { label: 'Next move', icon: '›', to: index + 1, disabled: index >= length },
-    { label: 'Last move', icon: '›|', to: length, disabled: length === 0 },
-  ]
 })
 
 function setMode(nextMode: SessionMode) {
@@ -171,30 +153,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             </p>
           </div>
 
-          <div class="replay-tools">
-            <div class="replay-toolbar" aria-label="Move navigation">
-              <template v-for="step in replaySteps" :key="step.label">
-                <span v-if="step.label === 'Next move'" class="replay-position">{{
-                  canSeek && replayLength
-                    ? `${replayIndex} / ${replayLength}`
-                    : mode === 'edit'
-                      ? 'Editing'
-                      : 'Training'
-                }}</span>
-                <button
-                  type="button"
-                  :aria-label="step.label"
-                  :disabled="!canSeek || step.disabled"
-                  @click="handleSeek(step.to)"
-                >
-                  {{ step.icon }}
-                </button>
-              </template>
-            </div>
-            <p v-if="canSeek" class="keyboard-hint">
-              Use <kbd>←</kbd> <kbd>→</kbd> to step through the line
-            </p>
-          </div>
+          <ReplayToolbar
+            :mode="mode"
+            :can-seek="canSeek"
+            :index="replayIndex"
+            :length="replayLength"
+            @seek="handleSeek"
+          />
 
           <div class="moves">
             <MoveList
@@ -218,21 +183,19 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
       <ControlsPanel
         class="controls-slot"
         :mode="mode"
-        :current-color="currentColor"
-        :status-text="statusText"
         :is-line-completed="isLineCompleted"
         :is-thinking="isThinking"
         :can-rollback="canRollback"
         :can-cancel-opponent="Boolean(board?.canCancelOpponent)"
         :can-add-explored="Boolean(board?.canAddExplored)"
         :hint-step="hintStep"
-        :move-count="moveCount"
         :replay-index="replayIndex"
         :replay-length="replayLength"
         @new-session="board?.newSession()"
         @train-line="board?.trainLine()"
         @train-whole-repertoire="board?.trainWholeRepertoire()"
-        @return-replay="setMode('replay')"
+        @train-several="board?.trainSeveral($event)"
+        @end-session="board?.endSession()"
         @hint="board?.hint()"
         @rollback="board?.rollback()"
         @cancel-opponent-move="board?.cancelOpponentMove()"
@@ -251,11 +214,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   min-height: 100vh;
   background: var(--bg);
 }
-.replay-toolbar {
-  display: flex;
-  align-items: center;
-}
-.keyboard-hint,
 .line-placeholder {
   margin: 0;
   color: var(--text-muted);
@@ -395,48 +353,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   border-radius: var(--radius-sm);
   font-size: 0.73rem;
 }
-.replay-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-3) 0;
-}
-.replay-toolbar {
-  gap: 0.2rem;
-  padding: 0.2rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.replay-toolbar button {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  color: var(--text);
-  background: transparent;
-  border-radius: 0.3rem;
-  cursor: pointer;
-  font-size: 1rem;
-}
-.replay-toolbar button:hover:not(:disabled) {
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-}
-.replay-position {
-  min-width: 4.6rem;
-  color: var(--text-muted);
-  font-size: 0.74rem;
-  text-align: center;
-}
-kbd {
-  padding: 0.08rem 0.28rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.25rem;
-  font-size: 0.75rem;
-}
 .line-placeholder {
   padding: var(--space-4) 0;
   text-align: center;
@@ -486,14 +402,6 @@ kbd {
     min-height: 15rem;
     border-top: 1px solid var(--border);
     border-right: 0;
-  }
-  .replay-tools {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .replay-toolbar {
-    flex-wrap: wrap;
   }
 }
 </style>
